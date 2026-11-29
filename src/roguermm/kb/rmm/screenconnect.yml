@@ -1,0 +1,113 @@
+# RogueRMM knowledge base entry. Schema: docs/KNOWLEDGE-BASE.md. Sources: docs/RMM-ARTIFACTS.md#screenconnect
+id: screenconnect
+name: ConnectWise ScreenConnect
+aliases: [ConnectWise Control, ScreenConnect]
+vendor: ConnectWise
+lolrmm: ScreenConnect            # LOLRMM entry this curated entry overrides and extends (phase 1)
+attack_software: S0591
+depth: full
+
+detect:
+  # regexes are case-insensitive. Instance ID = the 16 hex in parentheses; the same on every host joined to the
+  # same server, and kept by rebranded clients (match the pattern, not the product name)
+  service_names: ['^ScreenConnect Client \(([0-9a-f]{16})\)$']
+  image_paths: ['\(([0-9a-f]{16})\)\\[^\\"]*\.ClientService\.exe']
+  executables: [ScreenConnect.ClientService.exe, ScreenConnect.WindowsClient.exe, ScreenConnect.Client.exe,
+                ScreenConnect.WindowsBackstageShell.exe, ScreenConnect.ClientSetup.exe, ScreenConnect.ClientSetup.msi]
+  uninstall_names: ['^ScreenConnect Client \(']
+  paths:
+    - 'C:\Program Files (x86)\ScreenConnect Client (*)\'
+    - 'C:\ProgramData\ScreenConnect Client (*)\'
+    - '%LOCALAPPDATA%\Apps\2.0\*\scre..tion_25b0fbb6ef7eb094_*\'
+  event_providers: ['^ScreenConnect']
+  domains: ['*.screenconnect.com']
+
+artifacts:
+  - id: service_imagepath
+    kind: registry
+    path: 'SYSTEM\ControlSet00x\Services\ScreenConnect Client (<id>)\ImagePath'
+    what: 'Launch query string: e= mode (Access/Support), h= relay host (controller), p= port, s= session GUID, k= server key, c= Company/Site/... custom properties'
+    status: verified
+  - id: safeboot_network
+    kind: registry
+    path: 'SYSTEM\ControlSet00x\Control\SafeBoot\Network\ScreenConnect Client (<id>)'
+    what: 'Keeps the client running in Safe Mode with Networking'
+    status: verified
+  - id: system_config
+    kind: file
+    path: 'C:\Program Files (x86)\ScreenConnect Client (<id>)\system.config'
+    what: 'ClientLaunchParametersConstraint with h=, p=, k='
+    status: verified
+  - id: app_config
+    kind: file
+    path: 'C:\Program Files (x86)\ScreenConnect Client (<id>)\app.config'
+    what: 'Hiding flags AccessShowSystemTrayIcon / AccessShowBalloonOnConnect / AccessShowUnderControlBanner = false'
+    status: verified
+  - id: user_config
+    kind: file
+    path: 'C:\ProgramData\ScreenConnect Client (<id>)\user.config'
+    what: 'HostToAddressMap (relay IP and time), SendFilesDirectory (folder pulled during exfiltration)'
+    status: verified
+  - id: app_events
+    kind: evtx
+    path: 'Application.evtx, provider ScreenConnect*'
+    what: '100 Connected, 101 Disconnected, 200 Executed command of length, 201 Transferred files with action; older clients log all of it as EID 0: match the message text'
+    status: verified
+  - id: run_scripts
+    kind: file
+    path: 'C:\Windows\(System)Temp\ScreenConnect\<version>\*run.cmd, *run.ps1'
+    what: 'The text of commands the operator ran (the event log only records their length)'
+    status: verified
+  - id: pushed_files
+    kind: file
+    path: 'C:\Users\<user>\Documents\ConnectWiseControl\Files\, C:\Windows\(System)Temp\ScreenConnect\<version>\'
+    what: 'Files the operator pushed or ran; output.txt = fake PIN prompt capture (pin.exe)'
+    status: verified
+  - id: msi_events
+    kind: evtx
+    path: 'Application.evtx, MsiInstaller 1033 / 11707'
+    what: 'Product ScreenConnect Client (<id>) install record'
+    status: unverified
+
+capabilities:            # what the tool can do -> ATT&CK; drives the report's "look for" overlay
+  - technique: T1219.002
+    what: Interactive remote control through the vendor or self-hosted relay
+    look_for: [Application 100/101 Connected and Disconnected, user.config HostToAddressMap]
+  - technique: T1543.003
+    what: Persistent client as an auto-start service (e=Access)
+    look_for: [System 7045, Services\ScreenConnect Client (<id>)]
+  - technique: T1059.003
+    what: Run commands (toolbox / command panel)
+    look_for: ['Windows\Temp\ScreenConnect\<ver>\*run.cmd', Application 200, '4688 ClientService.exe -> cmd.exe']
+  - technique: T1059.001
+    what: Run PowerShell tasks
+    look_for: ['Windows\Temp\ScreenConnect\<ver>\*.ps1', PowerShell 4104]
+  - technique: T1105
+    what: Push files and tools to the endpoint
+    look_for: ['Application 201 Transferred files', 'Documents\ConnectWiseControl\Files\']
+  - technique: T1041
+    what: Pull files from the endpoint (not logged by the client)
+    look_for: [user.config SendFilesDirectory, SRUM bytes sent]
+  - technique: T1564.003
+    what: Hidden tray icon, banner and balloon; Backstage hidden shell
+    look_for: [app.config flags, ScreenConnect.WindowsBackstageShell.exe]
+
+remediation:
+  preserve:
+    - 'Copy C:\Program Files (x86)\ScreenConnect Client (<id>)\ (system.config, app.config) and every user.config'
+    - 'Copy C:\Windows\Temp\ScreenConnect\ and C:\Windows\SystemTemp\ScreenConnect\ (run.cmd / run.ps1 hold the commands)'
+    - 'Export Application.evtx and System.evtx; save the SYSTEM hive with its .LOG1/.LOG2'
+  contain:
+    - 'Isolate the host (EDR / NAC)'
+    - 'Block outbound for <service exe> with a host firewall rule'
+    - 'Block the relay <relay host> (and instance-<id>-relay.screenconnect.com for cloud instances) at the proxy / DNS'
+    - 'If the instance is yours: end the session and remove the machine from the ScreenConnect console'
+  eradicate:
+    - 'Stop and delete service <service name>; remove its SafeBoot\Network key'
+    - 'Uninstall ScreenConnect Client (<id>) (MSI product) and delete the install folder and user.config folders'
+    - 'Delete everything the operator pushed (ConnectWiseControl\Files, Temp\ScreenConnect)'
+    - 'Hunt the fleet for instance ID <id> and relay <relay host>; remove every other RMM the same actor installed'
+  recover:
+    - 'Reset credentials of every account logged on during sessions; browser-saved passwords if a password viewer ran'
+    - 'Allowlist approved RMMs (by relay / instance) and block the rest with application control'
+    - 'Alert on new ScreenConnect Client services whose relay is not approved'

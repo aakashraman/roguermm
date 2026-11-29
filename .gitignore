@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+out/
+.pytest_cache/
+# public sample artifacts are downloaded by scripts/fetch_test_samples.py, never committed
+tests/data/
+# never commit real case output
+cases/

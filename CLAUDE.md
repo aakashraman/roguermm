@@ -1,0 +1,47 @@
+# CLAUDE.md: RogueRMM (`roguermm`)
+
+**RogueRMM: Threat Hunting & Incident Response for Abused RMM Tools**. Banner line: "RMM threat hunting & incident response" + version (no tagline)
+Owner: Aakash (detection engineer, DFIR). Windows dev machine (PowerShell); keep everything cross-platform.
+Design: `docs/DESIGN.md`. Artifact research with sources and V/U status: `docs/RMM-ARTIFACTS.md`.
+KB schema: `docs/KNOWLEDGE-BASE.md`. Sister project: USBHawk (`Desktop\usbhawk`), whose helpers this one reuses.
+
+## Commands
+```powershell
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+python scripts\fetch_test_samples.py     # public regipy hives + a Partition/Diagnostic evtx into tests\data (gitignored)
+pytest -q                                # must stay green; run after every change
+roguermm triage --root <evidence> --out <folder>
+roguermm kb validate
+python scripts\update_attack.py          # new ATT&CK version -> regenerate attack\enterprise-attack.json, then pytest
+```
+
+## Architecture (keep these boundaries)
+```
+resolver.py   --root -> EvidencePaths (system root, hives, evtx, users); one host per run
+loader.py     runs parsers in order SOFTWARE -> SYSTEM -> NTUSER -> event logs; coverage()
+artifacts/    generic parsers: registry.py (services, uninstall, run, BAM, host), evtx.py (inventory + wanted records)
+model.py      Evidence and its records; every record has a SourceRef (file + locator)
+attack/       pinned ATT&CK (validate every ID; revoked IDs never reach a report)
+kb/           curated rmm/<tool>.yml + validator   (phase 1: + LOLRMM catalog, tool parsers, hunts, narrative)
+report/       report dict (the contract) -> JSON, Markdown, HTML (jinja2, autoescape, self-contained)
+cli.py        triage | kb | attack
+```
+- Parsers never judge; hunts never parse. One bad artifact never stops a run: it becomes a warning.
+- All timestamps are aware UTC datetimes (`util.to_utc`). Report times are ISO-8601 with `Z`.
+- Read-only. Remediation is printed, never executed. No network at runtime.
+- Evidence is attacker-controlled text: the HTML report escapes everything (test enforces it).
+
+## Gotchas already handled (don't regress)
+- regipy trims values to 128 bytes by default: always `iter_values(trim_values=False)` (`registry.values`).
+- regipy 6.5 `NKRecord.read_value` read the rest of the hive for every resident (4 bytes or less) value: patched in
+  `artifacts/registry.py` (122 s -> 0.6 s on a real collection, identical output, regression test).
+- Dirty hives (sequence numbers differ) are reported with the rla.exe hint: a just-installed RMM may be missing.
+- Windows 11 still writes "Windows 10" in ProductName: build >= 22000 is relabelled.
+- ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
+
+## Working agreements
+- Step-by-step phases; demo and explain each phase before any commit; commit only after the owner says OK.
+- Commit messages: plain, no emojis, **no AI co-author line**, use cases with sample output (fictional data).
+- Never put real case data in tests, examples or docs. The owner's own collections are for local smoke runs only;
+  output goes to `cases\` (gitignored).

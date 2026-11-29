@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RogueRMM report - {{ r.host.hostname|dash }}</title>
+<style>
+:root { --bg:#ffffff; --fg:#1d2329; --muted:#5f6b76; --line:#d9dee3; --card:#f6f8fa; --accent:#b4232a;
+        --ok:#1f7a3d; --warn:#9a6700; --bad:#b4232a; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#14181c; --fg:#e6eaee; --muted:#9aa6b2; --line:#2c343c; --card:#1b2127; --accent:#ff6b6b;
+          --ok:#4cc27a; --warn:#e3b341; --bad:#ff6b6b; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+main { max-width:1100px; margin:0 auto; padding:32px 24px 64px; }
+header { border-bottom:2px solid var(--accent); padding-bottom:16px; margin-bottom:24px; }
+h1 { margin:0; font-size:22px; letter-spacing:.3px; } h1 .host { color:var(--muted); font-weight:400; margin-left:8px; } .tag { color:var(--muted); margin:4px 0 0; font-style:italic; }
+.meta { color:var(--muted); font-size:13px; margin-top:8px; }
+h2 { font-size:19px; margin:32px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+.verdict { background:var(--card); border-left:5px solid var(--muted); padding:14px 18px; border-radius:4px; }
+.verdict.rogue { border-color:var(--bad); } .verdict.review { border-color:var(--warn); } .verdict.clean { border-color:var(--ok); }
+.verdict strong { font-size:17px; }
+table { width:100%; border-collapse:collapse; font-size:13.5px; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { color:var(--muted); font-weight:600; }
+.status-present { color:var(--ok); } .status-missing, .status-unreadable { color:var(--bad); } .status-empty { color:var(--warn); }
+.empty { color:var(--muted); font-style:italic; }
+.matrix { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
+.matrix div { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:12.5px; }
+.matrix .n { color:var(--muted); }
+code { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+ul.warn li { color:var(--warn); }
+footer { margin-top:48px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body><main>
+<header>
+  <h1>RogueRMM <span class="host">{{ r.host.hostname|dash }}</span></h1>
+  <p class="tag">{{ r.tool.subtitle }}</p>
+  <div class="meta">RogueRMM {{ r.tool.version }} · MITRE ATT&amp;CK {{ r.tool.attack_version }} · generated {{ r.generated }} (UTC)
+    · evidence <code>{{ r.evidence.root }}</code></div>
+</header>
+
+<section>
+  <h2>Verdict</h2>
+  <div class="verdict {{ r.verdict.status }}"><strong>{{ r.verdict.headline }}</strong><br>{{ r.verdict.detail }}</div>
+</section>
+
+<section>
+  <h2>Host</h2>
+  <table>
+    <tr><th>Hostname</th><td>{{ r.host.hostname|dash }}</td><th>Domain</th><td>{{ r.host.domain|dash }}</td></tr>
+    <tr><th>OS</th><td>{{ r.host.os_product|dash }} {{ r.host.os_display_version or '' }}</td><th>Build</th><td>{{ r.host.os_build|dash }}</td></tr>
+    <tr><th>OS installed (UTC)</th><td>{{ r.host.os_install_time|dash }}</td><th>Time zone</th><td>{{ r.host.timezone_key|dash }}</td></tr>
+    <tr><th>User profiles</th><td colspan="3">{% for u in r.users %}{{ u.name }}{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>RMM tools found</h2>
+  {% if r.rmm_instances %}{# phase 1 #}{% else %}<p class="empty">None reported yet: RMM detection arrives in phase 1.</p>{% endif %}
+</section>
+
+<section>
+  <h2>What happened</h2>
+  {% if r.story %}{# phase 1 #}{% else %}<p class="empty">No attack story yet.</p>{% endif %}
+</section>
+
+<section>
+  <h2>MITRE ATT&amp;CK</h2>
+  <div class="matrix">
+  {% for t in r.attack_matrix %}<div><strong>{{ t.name }}</strong><br><span class="n">{{ t.tactic }} · {{ t.observed|length }} observed</span></div>{% endfor %}
+  </div>
+</section>
+
+<section>
+  <h2>Findings</h2>
+  {% if r.findings %}{# phase 1 #}{% else %}<p class="empty">No findings yet.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Pivots</h2>
+  {% if r.pivots %}{# phase 1 #}{% else %}<p class="empty">No pivots yet.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Response playbook</h2>
+  {% for stage in ['preserve', 'contain', 'eradicate', 'recover'] %}
+  <h3>{{ stage|capitalize }}</h3>
+  {% if r.playbook[stage] %}<ol>{% for s in r.playbook[stage] %}<li>{{ s }}</li>{% endfor %}</ol>{% else %}<p class="empty">Nothing to do yet.</p>{% endif %}
+  {% endfor %}
+</section>
+
+<section>
+  <h2>Coverage: what the evidence can and cannot show</h2>
+  <table>
+    <tr><th>Log</th><th>Status</th><th>Records</th><th>First (UTC)</th><th>Last (UTC)</th><th>Used for</th></tr>
+    {% for row in r.coverage.logs %}
+    <tr><td>{{ row.log }}</td><td class="status-{{ row.status }}">{{ row.status }}</td><td>{{ row.records }}</td>
+        <td>{{ row.first|dash }}</td><td>{{ row.last|dash }}</td><td>{{ row.used_for }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="meta">Artifacts parsed:
+  {% for k, v in r.coverage.artifact_counts.items() %}{{ k|replace('_', ' ') }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+</section>
+
+{% if r.warnings %}
+<section>
+  <h2>Warnings</h2>
+  <ul class="warn">{% for w in r.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+
+<footer>{{ r.tool.full_name }} · read-only analysis: RogueRMM never changes the host; every playbook step is a suggestion.</footer>
+</main></body>
+</html>

@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "roguermm"
+dynamic = ["version"]                 # single source: roguermm.__version__
+description = "RogueRMM: Threat Hunting & Incident Response for Abused RMM Tools - find every RMM on a Windows host, name who controls it, rebuild what they did, map it to MITRE ATT&CK and print a containment, eradication and recovery playbook"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Aakash Raman" }]
+keywords = ["dfir", "forensics", "rmm", "threat-hunting", "incident-response", "mitre-attack", "screenconnect", "anydesk"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Information Technology",
+    "Topic :: Security",
+    "Environment :: Console",
+]
+dependencies = [
+    "regipy>=6.0",                       # offline registry hives
+    "evtx>=0.8",                         # Windows event logs (Rust-backed, fast on big Security logs)
+    "rich>=13",                          # console output
+    "pyyaml>=6",                         # knowledge base (rmm/*.yml)
+    "jinja2>=3.1",                       # single-file HTML report
+    "tzdata; sys_platform == 'win32'",   # Windows has no system IANA tz database for zoneinfo
+]
+
+[project.urls]
+Homepage = "https://github.com/aakashraman/roguermm"
+Issues = "https://github.com/aakashraman/roguermm/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+build = ["pyinstaller>=6"]
+
+[project.scripts]
+roguermm = "roguermm.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "roguermm.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+roguermm = ["attack/*.json", "kb/rmm/*.yml", "report/templates/*.j2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
