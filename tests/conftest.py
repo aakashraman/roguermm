@@ -27,3 +27,19 @@ def _no_banner(monkeypatch):
     monkeypatch.setenv("ROGUERMM_NO_BANNER", "1")
     yield
     os.environ.pop("ROGUERMM_NO_BANNER", None)
+
+
+@pytest.fixture
+def rich_host(tmp_path) -> Path:
+    """CTL-FIN-WS07 with program folders, vendor logs, lure, tooling, Amcache, Prefetch, a hidden task."""
+    from tests.builders.rich_host import build_rich_host
+    build_rich_host(tmp_path, layout="kape")
+    return tmp_path
+
+
+def load_all(root):
+    """Load evidence the way `roguermm triage` does (all wanted events, vendor providers)."""
+    from roguermm import catalog
+    from roguermm.loader import default_want, load
+    ev, _paths = load(str(root), want=default_want([rx for t in catalog.tools() for rx in t.provider_regexes]))
+    return ev

@@ -13,7 +13,9 @@ detect:
   service_names: ['^ScreenConnect Client \(([0-9a-f]{16})\)$']
   image_paths: ['\(([0-9a-f]{16})\)\\[^\\"]*\.ClientService\.exe']
   executables: [ScreenConnect.ClientService.exe, ScreenConnect.WindowsClient.exe, ScreenConnect.Client.exe,
-                ScreenConnect.WindowsBackstageShell.exe, ScreenConnect.ClientSetup.exe, ScreenConnect.ClientSetup.msi]
+                ScreenConnect.WindowsBackstageShell.exe, ScreenConnect.ClientSetup.exe, ScreenConnect.ClientSetup.msi,
+                # renamed installers keep the suffix: invitation_cp.ClientSetup.msi, SSA_Statement.pdf.Client.exe
+                '*.ClientSetup.msi', '*.ClientSetup.exe', '*.pdf.Client.exe', '*.ClientService.exe']
   uninstall_names: ['^ScreenConnect Client \(']
   paths:
     - 'C:\Program Files (x86)\ScreenConnect Client (*)\'

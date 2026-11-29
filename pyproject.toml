@@ -45,7 +45,7 @@ version = { attr = "roguermm.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-roguermm = ["attack/*.json", "kb/rmm/*.yml", "report/templates/*.j2"]
+roguermm = ["attack/*.json", "kb/rmm/*.yml", "report/templates/*.j2", "catalog/*.json", "catalog/*.yml", "catalog/LICENSE-LOLRMM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

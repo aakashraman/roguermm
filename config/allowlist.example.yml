@@ -1,0 +1,18 @@
+# RogueRMM allowlist: the remote-access tools your organisation approved.
+#
+#   roguermm triage --root <evidence> --allow config\allowlist.yml
+#
+# Anything RogueRMM finds that is not listed is reported as not allowlisted (finding RR-C01, verdict ROGUE RMM).
+# Without --allow, RogueRMM judges on behaviour only and marks authorization as unknown.
+#
+# id: the tool's catalog id or its name. Look it up with:  roguermm catalog search <name>
+# instances: optional. Only these instance IDs are yours. ScreenConnect's instance ID is the 16 hex characters in
+#            "ScreenConnect Client (xxxxxxxxxxxxxxxx)": the same on every machine joined to YOUR server, different
+#            for an attacker's cloud trial. This is how a legitimate tool controlled by someone else gets caught.
+
+tools:
+  - id: teamviewer
+  - id: screenconnect
+    instances: [0123456789abcdef]      # replace with your own instance ID
+  # - id: atera
+  # - id: anydesk

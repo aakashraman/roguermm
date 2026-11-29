@@ -2,7 +2,7 @@
 
 **RogueRMM: Threat Hunting & Incident Response for Abused RMM Tools**
 
-> Name confirmed 2026-11-29. Status: design approved in principle. No code yet.
+> Name confirmed 2026-11-29. Status: phase 0 committed (6e9528b); phase 1 (generic engine) built.
 > The package, CLI and repo name is `roguermm`; the full name appears in the README title, the
 > CLI banner, `--help` and the report header.
 

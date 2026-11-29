@@ -8,9 +8,36 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from .artifacts import evtx, registry
+from .artifacts import amcache, evtx, files, prefetch, registry, tasks
 from .model import Evidence, UserProfile
 from .resolver import EvidencePaths, resolve
+
+# Events the generic engine uses, by provider (lower-case) -> event IDs. Vendor providers named by the catalog
+# (ScreenConnect, LogMeIn, Splashtop...) are added at run time with every ID.
+WANTED_EVENTS: dict[str, set[int]] = {
+    "service control manager": {7045, 7036, 7040},
+    "microsoft-windows-security-auditing": {4688, 4697, 4624, 4720, 4722, 4732, 4728, 4756, 4698, 5058},
+    "microsoft-windows-eventlog": {1102, 104},
+    "eventlog": {104},
+    "msiinstaller": {1033, 11707, 1040, 1042, 11724},
+    "powershell": {400, 403, 600},
+    "microsoft-windows-powershell": {4104},
+    "microsoft-windows-sysmon": {1, 3, 11, 22},
+    "microsoft-windows-windows defender": {1116, 1117, 5001, 5007},
+    "microsoft-windows-taskscheduler": {106, 140, 141, 200},
+    "microsoft-windows-terminalservices-localsessionmanager": {21, 24, 25},
+}
+
+
+def default_want(vendor_providers=()) -> evtx.Want:
+    vendor = list(vendor_providers)
+
+    def want(eid: int, provider: str) -> bool:
+        ids = WANTED_EVENTS.get(provider.lower())
+        if ids is not None and eid in ids:
+            return True
+        return any(rx.search(provider) for rx in vendor)
+    return want
 
 # Logs the coverage section always reports on, present or not: their absence changes what silence means.
 KEY_LOGS = {
@@ -67,6 +94,20 @@ def load(root: str, *, want: evtx.Want | None = None,
         if u.ntuser:
             run(f"NTUSER.DAT {u.name}", registry.parse_ntuser, u.ntuser, ev, paths.rel(u.ntuser), u.name)
     registry.name_bam_users(ev)
+
+    if paths.amcache:
+        run(f"Amcache.hve {paths.rel(paths.amcache)}", amcache.parse_amcache, paths.amcache, ev,
+            paths.rel(paths.amcache))
+    pf_dir = paths.under_system("Windows", "Prefetch")
+    ev.sources["Prefetch"] = paths.rel(pf_dir) if pf_dir else None
+    if pf_dir:
+        run("Prefetch", prefetch.parse_prefetch_dir, pf_dir, ev, paths.rel)
+    task_dir = paths.under_system("Windows", "System32", "Tasks")
+    ev.sources["Scheduled tasks"] = paths.rel(task_dir) if task_dir else None
+    if task_dir:
+        run("Scheduled tasks", tasks.parse_tasks_dir, task_dir, ev, paths.rel)
+    if paths.system_root:
+        run("file index", files.index_files, ev, paths, paths.rel)
 
     if paths.evtx:
         invs, records = evtx.scan_all(((p, paths.rel(p)) for p in paths.evtx), want)

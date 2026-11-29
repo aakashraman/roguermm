@@ -23,9 +23,14 @@ loader.py     runs parsers in order SOFTWARE -> SYSTEM -> NTUSER -> event logs; 
 artifacts/    generic parsers: registry.py (services, uninstall, run, BAM, host), evtx.py (inventory + wanted records)
 model.py      Evidence and its records; every record has a SourceRef (file + locator)
 attack/       pinned ATT&CK (validate every ID; revoked IDs never reach a report)
-kb/           curated rmm/<tool>.yml + validator   (phase 1: + LOLRMM catalog, tool parsers, hunts, narrative)
+kb/           curated rmm/<tool>.yml + validator
+catalog/      LOLRMM snapshot + overrides.yml + KB merged into ToolSpec (match_exe/path/service/image/uninstall/...)
+engine/       detect.py (Hits -> RmmInstances), hunts.py (RR-* findings), logmine.py (Standard depth),
+              analysis.py (story, playbook, pivots, verdict, ATT&CK matrix, timeline)
+config.py     allowlist (--allow)
+console.py    terminal view (DESIGN 8.1), rendered from the report dict only
 report/       report dict (the contract) -> JSON, Markdown, HTML (jinja2, autoescape, self-contained)
-cli.py        triage | kb | attack
+cli.py        triage | catalog | kb | attack
 ```
 - Parsers never judge; hunts never parse. One bad artifact never stops a run: it becomes a warning.
 - All timestamps are aware UTC datetimes (`util.to_utc`). Report times are ISO-8601 with `Z`.
@@ -38,6 +43,11 @@ cli.py        triage | kb | attack
   `artifacts/registry.py` (122 s -> 0.6 s on a real collection, identical output, regression test).
 - Dirty hives (sequence numbers differ) are reported with the rla.exe hint: a just-installed RMM may be missing.
 - Windows 11 still writes "Windows 10" in ProductName: build >= 22000 is relabelled.
+- Path globs never cross folders (`catalog.glob_regex`); placeholder or generic-only paths are dropped (`_specific`).
+  Real-data lesson: LOLRMM 'C:\Windows\<random>.exe' (Rodex RMM) matched every service through fnmatch.
+- Generic / Windows-native exe names are weak (overrides.yml); weak hits never create an instance or an alias.
+- EventID can be {"#attributes": {"Qualifiers": ...}, "#text": N}: EID_RE skips nested braces (7045 was lost).
+- A file's own name beats its folder when attributing (MSI dropped in Action1's folder is ScreenConnect's).
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
 
 ## Working agreements

@@ -3,33 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RogueRMM report - {{ r.host.hostname|dash }}</title>
+<title>RogueRMM - {{ r.host.hostname|dash }}</title>
 <style>
 :root { --bg:#ffffff; --fg:#1d2329; --muted:#5f6b76; --line:#d9dee3; --card:#f6f8fa; --accent:#b4232a;
-        --ok:#1f7a3d; --warn:#9a6700; --bad:#b4232a; }
+        --ok:#1f7a3d; --warn:#9a6700; --bad:#b4232a; --info:#3b5b8c; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#14181c; --fg:#e6eaee; --muted:#9aa6b2; --line:#2c343c; --card:#1b2127; --accent:#ff6b6b;
-          --ok:#4cc27a; --warn:#e3b341; --bad:#ff6b6b; } }
+          --ok:#4cc27a; --warn:#e3b341; --bad:#ff6b6b; --info:#7aa7e6; } }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
-main { max-width:1100px; margin:0 auto; padding:32px 24px 64px; }
-header { border-bottom:2px solid var(--accent); padding-bottom:16px; margin-bottom:24px; }
-h1 { margin:0; font-size:22px; letter-spacing:.3px; } h1 .host { color:var(--muted); font-weight:400; margin-left:8px; } .tag { color:var(--muted); margin:4px 0 0; font-style:italic; }
-.meta { color:var(--muted); font-size:13px; margin-top:8px; }
-h2 { font-size:19px; margin:32px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
-.verdict { background:var(--card); border-left:5px solid var(--muted); padding:14px 18px; border-radius:4px; }
+main { max-width:1200px; margin:0 auto; padding:28px 24px 64px; }
+header { border-bottom:2px solid var(--accent); padding-bottom:14px; margin-bottom:20px; }
+h1 { margin:0; font-size:22px; letter-spacing:.3px; } h1 .host { color:var(--muted); font-weight:400; margin-left:8px; }
+.tag { color:var(--muted); margin:2px 0 0; }
+.meta { color:var(--muted); font-size:13px; margin-top:6px; }
+h2 { font-size:19px; margin:30px 0 10px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+h3 { font-size:15.5px; margin:18px 0 6px; }
+nav a { color:var(--muted); font-size:13px; margin-right:12px; text-decoration:none; } nav a:hover { color:var(--fg); }
+.verdict { background:var(--card); border-left:6px solid var(--muted); padding:14px 18px; border-radius:4px; }
 .verdict.rogue { border-color:var(--bad); } .verdict.review { border-color:var(--warn); } .verdict.clean { border-color:var(--ok); }
-.verdict strong { font-size:17px; }
+.verdict .label { font-weight:700; letter-spacing:.5px; } .verdict.rogue .label { color:var(--bad); }
+.verdict.review .label { color:var(--warn); } .verdict.clean .label { color:var(--ok); }
 table { width:100%; border-collapse:collapse; font-size:13.5px; }
 th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
 th { color:var(--muted); font-weight:600; }
+.sev { font-weight:700; font-size:12px; padding:1px 6px; border-radius:3px; white-space:nowrap; }
+.sev.high { background:var(--bad); color:#fff; } .sev.medium { background:var(--warn); color:#fff; }
+.sev.low, .sev.info { background:var(--info); color:#fff; }
+.conf { color:var(--muted); font-size:12px; } .conf.gap { color:var(--warn); }
+.yes { color:var(--ok); font-weight:600; } .no { color:var(--bad); font-weight:600; } .unk { color:var(--warn); }
 .status-present { color:var(--ok); } .status-missing, .status-unreadable { color:var(--bad); } .status-empty { color:var(--warn); }
 .empty { color:var(--muted); font-style:italic; }
-.matrix { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:6px; }
-.matrix div { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:6px 8px; font-size:12.5px; }
-.matrix .n { color:var(--muted); }
-code { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:12px 16px; margin:12px 0; }
+.card h3 { margin-top:0; }
+.matrix { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; }
+.matrix .tac { background:var(--card); border:1px solid var(--line); border-radius:4px; padding:8px; font-size:12.5px; }
+.matrix .tac strong { display:block; margin-bottom:4px; }
+.matrix .obs { display:block; background:var(--bad); color:#fff; border-radius:3px; padding:2px 5px; margin:3px 0; }
+.matrix .cap { display:block; border:1px dashed var(--muted); color:var(--muted); border-radius:3px; padding:2px 5px; margin:3px 0; }
+.matrix a { color:inherit; text-decoration:none; }
+.legend { display:inline-block !important; margin:0 4px; font-size:12px; }
+.shell { font-size:11px; font-weight:700; color:var(--muted); margin-top:6px; text-transform:uppercase; letter-spacing:.5px; }
+.cmds pre { margin:2px 0 6px; }
+code, .mono { font-family:ui-monospace,Consolas,monospace; font-size:12.5px; word-break:break-all; }
+pre { background:var(--card); border:1px solid var(--line); padding:8px; overflow-x:auto; font-size:12px; }
 ul.warn li { color:var(--warn); }
+details summary { cursor:pointer; color:var(--muted); }
 footer { margin-top:48px; color:var(--muted); font-size:12px; }
 </style>
 </head>
@@ -37,13 +56,14 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
 <header>
   <h1>RogueRMM <span class="host">{{ r.host.hostname|dash }}</span></h1>
   <p class="tag">{{ r.tool.subtitle }}</p>
-  <div class="meta">RogueRMM {{ r.tool.version }} · MITRE ATT&amp;CK {{ r.tool.attack_version }} · generated {{ r.generated }} (UTC)
-    · evidence <code>{{ r.evidence.root }}</code></div>
+  <div class="meta">RogueRMM {{ r.tool.version }} · MITRE ATT&amp;CK {{ r.tool.attack_version }} · LOLRMM {{ r.tool.catalog.lolrmm_snapshot }}
+    ({{ r.tool.catalog.lolrmm_tools }} tools) · generated {{ r.generated|t }} UTC · evidence <code>{{ r.evidence.root }}</code></div>
+  <nav><a href="#tools">RMM Tools</a><a href="#story">Activity</a><a href="#findings">Findings</a><a href="#attack">ATT&amp;CK Mapping</a>
+    <a href="#pivots">IOCs</a><a href="#playbook">Playbook</a><a href="#artifacts">Artifacts</a><a href="#timeline">Timeline</a><a href="#coverage">Coverage</a></nav>
 </header>
 
 <section>
-  <h2>Verdict</h2>
-  <div class="verdict {{ r.verdict.status }}"><strong>{{ r.verdict.headline }}</strong><br>{{ r.verdict.detail }}</div>
+  <div class="verdict {{ r.verdict.status }}"><span class="label">{{ r.verdict.label }}</span> · <strong>{{ r.verdict.headline }}</strong><br>{{ r.verdict.detail }}</div>
 </section>
 
 <section>
@@ -51,53 +71,117 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
   <table>
     <tr><th>Hostname</th><td>{{ r.host.hostname|dash }}</td><th>Domain</th><td>{{ r.host.domain|dash }}</td></tr>
     <tr><th>OS</th><td>{{ r.host.os_product|dash }} {{ r.host.os_display_version or '' }}</td><th>Build</th><td>{{ r.host.os_build|dash }}</td></tr>
-    <tr><th>OS installed (UTC)</th><td>{{ r.host.os_install_time|dash }}</td><th>Time zone</th><td>{{ r.host.timezone_key|dash }}</td></tr>
+    <tr><th>OS installed (UTC)</th><td>{{ r.host.os_install_time|t }}</td><th>Time zone</th><td>{{ r.host.timezone_key|dash }}</td></tr>
     <tr><th>User profiles</th><td colspan="3">{% for u in r.users %}{{ u.name }}{% if not loop.last %}, {% endif %}{% else %}-{% endfor %}</td></tr>
   </table>
 </section>
 
-<section>
-  <h2>RMM tools found</h2>
-  {% if r.rmm_instances %}{# phase 1 #}{% else %}<p class="empty">None reported yet: RMM detection arrives in phase 1.</p>{% endif %}
+<section id="tools">
+  <h2>RMM Tools ({{ r.rmm_instances|length }})</h2>
+  {% if r.rmm_instances %}
+  <table>
+    <tr><th>Tool</th><th>Mode</th><th>Authorized</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Users</th><th>Analysis depth</th></tr>
+    {% for i in r.rmm_instances %}
+    <tr><td><strong>{{ i.name }}</strong>{% if i.also_matches %}<br><span class="conf">also matches: {{ i.also_matches|join(', ') }}</span>{% endif %}</td>
+        <td>{{ i.modes|join(', ') }}</td>
+        <td>{% if i.authorized is none %}<span class="unk">unknown</span>{% elif i.authorized %}<span class="yes">yes</span>{% else %}<span class="no">no</span>{% endif %}</td>
+        <td>{{ i.first_seen|t }}</td><td>{{ i.last_seen|t }}</td><td>{{ i.users|join(', ')|dash }}</td><td>{{ i.depth }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">None found.</p>{% endif %}
 </section>
 
-<section>
-  <h2>What happened</h2>
-  {% if r.story %}{# phase 1 #}{% else %}<p class="empty">No attack story yet.</p>{% endif %}
+<section id="story">
+  <h2>Activity Summary</h2>
+  {% if r.story %}
+  <table>
+    <tr><th>Confidence</th><th>Phase</th><th>Time (UTC)</th><th>What</th></tr>
+    {% for s in r.story %}<tr><td class="conf {{ s.confidence }}">{{ s.confidence }}</td><td>{{ s.phase }}</td><td>{{ s.ts|t }}</td>
+      <td>{{ s.text }}{% if s.refs %}<br><span class="conf mono">{{ s.refs|join(' · ') }}</span>{% endif %}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="empty">None.</p>{% endif %}
 </section>
 
-<section>
-  <h2>MITRE ATT&amp;CK</h2>
+<section id="findings">
+  <h2>Findings ({{ r.findings|length }})</h2>
+  {% if r.findings %}
+  <table>
+    <tr><th>Severity</th><th>ID</th><th>Finding</th><th>ATT&amp;CK</th><th>Evidence</th></tr>
+    {% for f in r.findings %}
+    <tr><td><span class="sev {{ f.severity }}">{{ f.severity|upper }}</span><br><span class="conf">{{ f.confidence }}</span></td><td>{{ f.id }}</td>
+        <td><strong>{{ f.title }}</strong><br>{{ f.description }}</td>
+        <td>{% for t in f.techniques %}<a href="{{ t.url }}" title="{{ t.name }}">{{ t.id }}</a> {{ t.name }}<br>{% endfor %}</td>
+        <td>{% for e in f.evidence %}<div>{{ e.what }}<br><span class="conf mono">{{ e.source }}</span></div>{% endfor %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="empty">None.</p>{% endif %}
+</section>
+
+<section id="attack">
+  <h2>MITRE ATT&amp;CK Mapping</h2>
+  <p class="meta"><span class="obs legend">Observed</span> <span class="cap legend">Capability (not observed)</span> · ATT&amp;CK {{ r.tool.attack_version }}</p>
   <div class="matrix">
-  {% for t in r.attack_matrix %}<div><strong>{{ t.name }}</strong><br><span class="n">{{ t.tactic }} · {{ t.observed|length }} observed</span></div>{% endfor %}
+  {% for t in r.attack_matrix %}{% if t.observed or t.capability %}<div class="tac"><strong>{{ t.name }}</strong>
+    {% for x in t.observed %}<a class="obs" href="{{ x.url }}" title="{{ x.because|join(', ') }}">{{ x.id }} {{ x.name }}</a>{% endfor %}
+    {% for x in t.capability %}<a class="cap" href="{{ x.url }}" title="{{ x.look_for|join(' | ') }}">{{ x.id }} {{ x.name }}</a>{% endfor %}
+  </div>{% endif %}{% endfor %}
   </div>
 </section>
 
-<section>
-  <h2>Findings</h2>
-  {% if r.findings %}{# phase 1 #}{% else %}<p class="empty">No findings yet.</p>{% endif %}
+<section id="pivots">
+  <h2>IOCs and Pivots</h2>
+  {% if r.pivots %}
+  <table><tr><th>Kind</th><th>Value</th><th>Tool</th><th>Why</th></tr>
+  {% for p in r.pivots %}<tr><td>{{ p.kind }}</td><td class="mono">{{ p.value }}</td><td>{{ p.tool }}</td><td>{{ p.why }}</td></tr>{% endfor %}
+  </table>
+  {% else %}<p class="empty">None.</p>{% endif %}
 </section>
 
-<section>
-  <h2>Pivots</h2>
-  {% if r.pivots %}{# phase 1 #}{% else %}<p class="empty">No pivots yet.</p>{% endif %}
-</section>
-
-<section>
-  <h2>Response playbook</h2>
-  {% for stage in ['preserve', 'contain', 'eradicate', 'recover'] %}
-  <h3>{{ stage|capitalize }}</h3>
-  {% if r.playbook[stage] %}<ol>{% for s in r.playbook[stage] %}<li>{{ s }}</li>{% endfor %}</ol>{% else %}<p class="empty">Nothing to do yet.</p>{% endif %}
+<section id="playbook">
+  <h2>Response Playbook</h2>
+  {% for stage in ['preserve', 'contain', 'eradicate', 'recover', 'mistakes'] %}
+  {% if r.playbook[stage] %}
+  <h3>{{ {'preserve': 'Preserve Evidence', 'contain': 'Containment', 'eradicate': 'Eradication', 'recover': 'Recovery', 'mistakes': 'Common Mistakes'}[stage] }}</h3>
+  <ol>{% for s in r.playbook[stage] %}<li>{{ s.text }}{% if s.commands %}<div class="cmds">{% if s.commands.powershell %}<div class="shell">PowerShell</div><pre>{{ s.commands.powershell }}</pre>{% endif %}{% if s.commands.cmd %}<div class="shell">CMD</div><pre>{{ s.commands.cmd }}</pre>{% endif %}</div>{% endif %}</li>{% endfor %}</ol>
+  {% endif %}
   {% endfor %}
+  {% if not r.playbook.preserve %}<p class="empty">None.</p>{% endif %}
 </section>
 
-<section>
-  <h2>Coverage: what the evidence can and cannot show</h2>
+<section id="artifacts">
+  <h2>Artifacts by Tool</h2>
+  {% for i in r.rmm_instances %}
+  <div class="card">
+    <h3>{{ i.name }} <span class="conf">({{ i.category }}, {{ i.depth }} analysis{% if i.website %}, {{ i.website }}{% endif %})</span></h3>
+    <table><tr><th>Time (UTC)</th><th>Kind</th><th>Artifact</th><th>Source</th></tr>
+    {% for a in i.artifacts %}<tr><td>{{ a.ts|t }}</td><td>{{ a.kind }}{% if a.strength == 'weak' %} <span class="conf">(weak)</span>{% endif %}</td><td>{{ a.what }}</td><td class="mono">{{ a.source }}</td></tr>{% endfor %}
+    </table>
+    {% for l in i.logs %}
+    <details{% if loop.first %} open{% endif %}><summary>Log {{ l.path }} ({{ l.lines|length }} interesting lines{% if l.ips %}, IPs {{ l.ips|join(', ') }}{% endif %}{% if l.emails %}, e-mails {{ l.emails|join(', ') }}{% endif %})</summary>
+      <p class="conf">{{ l.description }} · <span class="mono">{{ l.source }}</span></p>
+      <pre>{% for x in l.lines %}{{ x.line }}: {{ x.text }}
+{% endfor %}</pre>
+    </details>
+    {% endfor %}
+  </div>
+  {% else %}<p class="empty">None.</p>{% endfor %}
+</section>
+
+<section id="timeline">
+  <h2>Timeline</h2>
+  <details><summary>{{ r.timeline|length }} events · timeline.csv</summary>
+  <table><tr><th>Time (UTC)</th><th>Tool</th><th>Kind</th><th>What</th><th>Source</th></tr>
+  {% for t in r.timeline %}<tr><td>{{ t.ts|t }}</td><td>{{ t.tool }}</td><td>{{ t.kind }}</td><td>{{ t.what }}</td><td class="mono">{{ t.source }}</td></tr>{% endfor %}
+  </table></details>
+</section>
+
+<section id="coverage">
+  <h2>Evidence Coverage</h2>
   <table>
     <tr><th>Log</th><th>Status</th><th>Records</th><th>First (UTC)</th><th>Last (UTC)</th><th>Used for</th></tr>
     {% for row in r.coverage.logs %}
     <tr><td>{{ row.log }}</td><td class="status-{{ row.status }}">{{ row.status }}</td><td>{{ row.records }}</td>
-        <td>{{ row.first|dash }}</td><td>{{ row.last|dash }}</td><td>{{ row.used_for }}</td></tr>
+        <td>{{ row.first|t }}</td><td>{{ row.last|t }}</td><td>{{ row.used_for }}</td></tr>
     {% endfor %}
   </table>
   <p class="meta">Artifacts parsed:
@@ -111,6 +195,6 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
 </section>
 {% endif %}
 
-<footer>{{ r.tool.full_name }} · read-only analysis: RogueRMM never changes the host; every playbook step is a suggestion.</footer>
+<footer>{{ r.tool.full_name }} · read-only · LOLRMM {{ r.tool.catalog.lolrmm_snapshot }} (Apache-2.0) · MITRE ATT&amp;CK® {{ r.tool.attack_version }}</footer>
 </main></body>
 </html>

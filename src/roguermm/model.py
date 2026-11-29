@@ -105,6 +105,56 @@ class BamEntry:
 
 
 @dataclass
+class AmcacheEntry:
+    """Root\\InventoryApplicationFile: a program Windows inventoried (present or executed), with its SHA-1."""
+    path: str
+    name: str | None
+    original_name: str | None             # OriginalFileName from the PE version info: survives renaming
+    product: str | None
+    publisher: str | None
+    version: str | None
+    sha1: str | None
+    size: int | None
+    link_date: str | None
+    last_write: datetime | None           # key last write: close to first execution / install
+    source: SourceRef
+
+
+@dataclass
+class PrefetchEntry:
+    exe: str
+    path: str | None                      # full path from the file-name strings, when present
+    run_count: int | None
+    last_runs: list[datetime]             # newest first, up to 8
+    files_loaded: int
+    source: SourceRef
+
+
+@dataclass
+class TaskEntry:
+    name: str                             # \Folder\TaskName
+    command: str | None
+    arguments: str | None
+    exe: str | None
+    author: str | None
+    run_as: str | None
+    hidden: bool
+    registered: str | None                # RegistrationInfo/Date as written (local time, no zone)
+    file_modified: datetime | None
+    source: SourceRef
+
+
+@dataclass
+class FileEntry:
+    path: str                             # Windows-style path on the evidence (C:\...)
+    size: int | None
+    created: datetime | None
+    modified: datetime | None
+    zone_url: str | None                  # Zone.Identifier HostUrl / ReferrerUrl when the ADS survived
+    source: SourceRef
+
+
+@dataclass
 class EventRecord:
     """One event log record, normalized. `data` is EventData/UserData flattened to name -> value."""
     channel: str
@@ -140,6 +190,10 @@ class Evidence:
     uninstall: list[UninstallEntry] = field(default_factory=list)
     run_keys: list[RunEntry] = field(default_factory=list)
     bam: list[BamEntry] = field(default_factory=list)
+    amcache: list[AmcacheEntry] = field(default_factory=list)
+    prefetch: list[PrefetchEntry] = field(default_factory=list)
+    tasks: list[TaskEntry] = field(default_factory=list)
+    files: list[FileEntry] = field(default_factory=list)
     logs: list[LogInventory] = field(default_factory=list)
     events: list[EventRecord] = field(default_factory=list)          # only the records a run asked for
     sources: dict[str, str | None] = field(default_factory=dict)     # artifact kind -> path used (None = missing)

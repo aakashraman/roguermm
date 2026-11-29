@@ -20,7 +20,10 @@ from evtx import PyEvtxParser
 from ..model import EventRecord, LogInventory, SourceRef
 from ..util import to_utc
 
-EID_RE = re.compile(r'"EventID":\s*(?:\{[^}]*?"#text":\s*)?"?(\d+)')
+# EventID is either a number or {"#attributes": {"Qualifiers": 16384}, "#text": 7045} (classic providers: Service
+# Control Manager, MsiInstaller, PowerShell...). The nested braces must be skipped: an earlier pattern stopped at the
+# inner "}" and silently dropped 45% of a real System log, every 7045 included.
+EID_RE = re.compile(r'"EventID":\s*(?:\{(?:[^{}]|\{[^{}]*\})*?"#text":\s*)?"?(\d+)')
 PROVIDER_RE = re.compile(r'"Provider":\s*\{\s*"#attributes":\s*\{[^}]*?"Name":\s*"([^"]*)"')
 CHANNEL_RE = re.compile(r'"Channel":\s*"([^"]*)"')
 MAX_BAD_RECORDS = 5000

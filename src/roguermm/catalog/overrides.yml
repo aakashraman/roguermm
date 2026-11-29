@@ -1,0 +1,49 @@
+# Corrections to the LOLRMM snapshot, applied on load. Every line says why, so the list stays reviewable.
+# Keys are LOLRMM-derived tool ids (see lolrmm.json). Only removals live here; additions go in kb/rmm/<tool>.yml.
+
+exclude_tools:
+  - mstsc_exe_microsoft_remote_desktop_connection   # Windows' built-in RDP client: on every host; RDP is out of scope
+
+atera:
+  drop_executables:
+    - syncrosetup.exe          # the Syncro installer, listed under Atera in LOLRMM: would mis-attribute Syncro
+  drop_service_names:
+    - WinRing0_1_2_0           # a hardware-monitoring driver shared by many unrelated tools
+
+# Names too generic or too Windows-native to identify any tool on their own. A match on one of these is weak
+# evidence and needs corroboration (install path, service, uninstall entry) before an RMM instance is reported.
+generic_executables:
+  - agent.exe
+  - client.exe
+  - dwm.exe                    # Desktop Window Manager
+  - install.exe
+  - installer.exe
+  - launcher.exe
+  - mstsc.exe                  # Windows Remote Desktop client
+  - nvda.exe                   # screen reader
+  - plink.exe
+  - rmm.exe
+  - server.exe
+  - service.exe
+  - setup.exe
+  - si.exe
+  - ssh.exe
+  - sshd.exe
+  - update.exe
+  - updater.exe
+  - upload.exe
+  - uninstall.exe
+  # Windows' own binaries: RATs masquerade as them (Overlord drops svchost.exe in AppData). The vendor-specific
+  # path globs still catch the fake; the bare name must never identify a tool.
+  - svchost.exe
+  - rundll32.exe
+  - explorer.exe
+  - conhost.exe
+  - dllhost.exe
+  - taskhostw.exe
+  - msiexec.exe
+  - cmd.exe
+  - powershell.exe
+  - wscript.exe
+  - cscript.exe
+  - mshta.exe
