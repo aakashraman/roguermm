@@ -102,7 +102,8 @@ def as_int(value) -> int | None:
 
 
 # --------------------------------------------------------------------------- Windows paths
-_DEVICE_VOLUME_RE = re.compile(r"^\\Device\\HarddiskVolume\d+", re.I)
+# BAM: \Device\HarddiskVolume3\...   Prefetch: \VOLUME{01d0...-8f2a}\...   -> C:\ (a guess: the system volume)
+_DEVICE_VOLUME_RE = re.compile(r"^\\(?:Device\\HarddiskVolume\d+|VOLUME\{[^}]*\})", re.I)
 _QUOTED_RE = re.compile(r'^\s*"([^"]+)"')
 
 

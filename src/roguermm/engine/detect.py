@@ -24,6 +24,10 @@ from ..util import basename, exe_from_command, is_user_writable, normalise_win_p
 # when a hit says the tool was installed / first appeared, as opposed to last used
 INSTALL_KINDS = {"service_install", "msi_install", "file", "amcache", "uninstall", "service"}
 MSI_PRODUCT_RE = re.compile(r"Product:\s*(.*?)\s*--", re.I)
+# Windows' own binaries that show up next to RMM evidence (uninstall strings, parents): never the RMM itself
+WINDOWS_BINARIES = {"msiexec.exe", "cmd.exe", "powershell.exe", "pwsh.exe", "rundll32.exe", "svchost.exe",
+                    "explorer.exe", "wscript.exe", "cscript.exe", "mshta.exe", "regsvr32.exe", "dllhost.exe",
+                    "conhost.exe", "services.exe", "taskhostw.exe", "sc.exe", "reg.exe"}
 
 
 @dataclass
@@ -68,8 +72,20 @@ class RmmInstance:
 
     @property
     def exe_paths(self) -> list[str]:
-        paths = {h.path for h in self.hits if h.path and h.path.lower().endswith((".exe", ".msi", ".scr"))}
-        return sorted(paths, key=str.lower)
+        """The tool's own executables and installers, one entry per path (case-insensitive), never Windows' own
+        binaries (msiexec.exe in an uninstall string is not the RMM: blocking or hunting it would be harmful)."""
+        best: dict[str, str] = {}
+        for h in self.hits:
+            p = normalise_win_path(h.path) if h.path else None
+            if not p or not p.lower().endswith((".exe", ".msi", ".scr")) or "\\" not in p:
+                continue
+            if (basename(p) or "").lower() in WINDOWS_BINARIES:
+                continue
+            low = p.lower()
+            # keep the most readable spelling: mixed case beats ALL-CAPS (Prefetch) and all-lowercase (Amcache)
+            if low not in best or (best[low] in (low, low.upper()) and p not in (low, low.upper())):
+                best[low] = p
+        return sorted(best.values(), key=str.lower)
 
     @property
     def modes(self) -> list[str]:
@@ -194,7 +210,8 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
                 hidden = " [hidden: SystemComponent=1]" if u.system_component else ""
                 add(Hit(t.id, "uninstall", "strong", ts,
                         f"installed program '{u.display_name}' {u.display_version or ''} ({u.scope}){hidden}".strip(),
-                        u.source, loc or un_exe, _iid_from_text(t, u.display_name), u))
+                        u.source, loc or (un_exe if (basename(un_exe) or "").lower() not in WINDOWS_BINARIES else None),
+                        _iid_from_text(t, u.display_name), u))
         for r in ev.run_keys:
             h = _hits_for_path(t, "run", r.exe, r.last_write, f"{r.scope}\\{r.key} '{r.name}' = {r.command}",
                                r.source, r, r.command)

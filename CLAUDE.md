@@ -49,8 +49,11 @@ cli.py        triage | catalog | kb | attack
 - EventID can be {"#attributes": {"Qualifiers": ...}, "#text": N}: EID_RE skips nested braces (7045 was lost).
 - A file's own name beats its folder when attributing (MSI dropped in Action1's folder is ScreenConnect's).
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
+- Never start PowerShell/cmd with playbook text (reg save, sc delete, firewall block-all) from tests or tools:
+  Microsoft Defender flagged that command line as Trojan:Win32/Commando.A!ml (2026-11-29). Check quoting in Python.
 
 ## Working agreements
+- No downloads (pip, curl, gh, web) without the owner's explicit OK for that download.
 - Step-by-step phases; demo and explain each phase before any commit; commit only after the owner says OK.
 - Commit messages: plain, no emojis, **no AI co-author line**, use cases with sample output (fictional data).
 - Never put real case data in tests, examples or docs. The owner's own collections are for local smoke runs only;

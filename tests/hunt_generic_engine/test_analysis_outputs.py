@@ -160,28 +160,21 @@ def test_report_headings_are_short(result):
     assert "## MITRE ATT&CK Mapping" in md and "```powershell" in md and "```bat" in md
 
 
-def test_powershell_commands_parse(result):
-    """Every PowerShell line the playbook prints must be valid PowerShell (parsed by PowerShell itself)."""
-    import shutil
-    import subprocess
-    exe = shutil.which("powershell") or shutil.which("pwsh")
-    if not exe:
-        pytest.skip("PowerShell not available")
+def test_playbook_commands_are_well_quoted(result):
+    """Quotes balance in every PowerShell and CMD line (pure Python: no shell is ever started).
+
+    Never test these commands by launching PowerShell with them: a command line holding `reg save HKLM\\SYSTEM`,
+    `sc delete` and firewall block-all is what Microsoft Defender flags as Trojan:Win32/Commando.A!ml (it did,
+    2026-11-29). The one-off manual check with PowerShell's own parser found all 35 lines valid."""
     _ev, a = result
-    lines = [s["commands"]["powershell"] for st in a.playbook.values() for s in st if s.get("commands")]
-    script = "\n".join(
-        "$e=$null; [void][System.Management.Automation.Language.Parser]::ParseInput(" + _psq(line) +
-        ", [ref]$null, [ref]$e); if ($e) { 'BAD: ' + " + _psq(line) + " }" for line in lines)
-    try:
-        out = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True,
-                             text=True, timeout=120)
-    except OSError as exc:                       # sandboxed runners may forbid starting PowerShell
-        pytest.skip(f"cannot start PowerShell here: {exc}")
-    assert out.returncode == 0 and "BAD:" not in out.stdout, out.stdout + out.stderr
-
-
-def _psq(s: str) -> str:
-    return "'" + s.replace("'", "''") + "'"
+    steps = [s for st in a.playbook.values() for s in st if s.get("commands")]
+    assert steps
+    for s in steps:
+        ps_line = s["commands"]["powershell"].replace("''", "")
+        assert ps_line.count("'") % 2 == 0, s["commands"]["powershell"]
+        cmd_line = s["commands"]["cmd"]
+        assert cmd_line.count('"') % 2 == 0, cmd_line
+        assert "\n" not in ps_line and "\n" not in cmd_line
 
 
 def test_cli_end_to_end_with_allowlist(rich_host, tmp_path, capsys):
@@ -194,3 +187,19 @@ def test_cli_end_to_end_with_allowlist(rich_host, tmp_path, capsys):
     assert (out / "timeline.csv").read_text(encoding="utf-8-sig").startswith("Timestamp (UTC),Tool,Kind")
     assert "instance id" in (out / "pivots.csv").read_text(encoding="utf-8-sig")
     assert main(["triage", "--root", str(rich_host), "--allow", str(tmp_path / "missing.yml"), "-q"]) == 2
+
+
+def test_playbook_never_targets_windows_binaries_or_device_paths(result):
+    """Owner-found (2026-11-29): MsiExec.exe from an uninstall string got a firewall block and a fleet hunt, and
+    Prefetch's VOLUME-style path reached robocopy and Remove-Item. Both are wrong and the first is harmful."""
+    _ev, a = result
+    lines = [c for st in a.playbook.values() for s in st for c in (s.get("commands") or {}).values()]
+    assert lines
+    assert not any("VOLUME{" in c for c in lines)
+    assert not any("msiexec.exe'" in c.lower() and ("firewall" in c.lower() or "test-path" in c.lower())
+                   for c in lines)
+    for i in a.instances:
+        lows = [p.lower() for p in i.exe_paths]
+        assert len(lows) == len(set(lows)), i.exe_paths                 # no case duplicates
+        assert all(p[1:3] == ":\\" for p in i.exe_paths), i.exe_paths   # real drive paths only
+        assert not any(p.lower().endswith(r"\msiexec.exe") or p.lower() == "msiexec.exe" for p in i.exe_paths)
