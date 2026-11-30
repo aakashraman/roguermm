@@ -108,7 +108,8 @@ def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: boo
             cmds = [c for c in d.get("commands", []) if c.get("text")]
             if cmds or d.get("sessions"):
                 con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands "
-                          f"{len(d.get('commands', []))}, files {len(d.get('transfers', []))}", highlight=False)
+                          f"{len(d.get('commands', []))}, files {len(d.get('transfers', []))}"
+                          + (" [dim](times UTC)[/dim]" if cmds else ""), highlight=False)
                 for c in cmds[:4]:
                     first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
                     con.print(f"  {_t(c['ts'])[5:16]}  > {first}", style="cyan", highlight=False, markup=False)
@@ -141,7 +142,7 @@ def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: boo
     story = [s for s in rep["story"] if s["phase"] not in ("Persistence", "Gaps")]
     gaps = [s for s in rep["story"] if s["phase"] == "Gaps"]
     if story or gaps:
-        con.print("\n[bold]Activity Summary[/bold]")
+        con.print("\n[bold]Activity Summary[/bold] [dim](times UTC)[/dim]")
         for s in story[:MAX_STORY]:
             when = _t(s["ts"])[5:16] if s["ts"] else "     -     "
             con.print(f" [{CONF_STYLE.get(s['confidence'], 'dim')}]{s['confidence']:<9}[/] [dim]{when}[/dim] ",

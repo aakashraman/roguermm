@@ -133,7 +133,7 @@ def build_matrix(instances, findings) -> list[dict]:
 
 # --------------------------------------------------------------------------- story
 def _fmt(ts) -> str:
-    return iso(ts.replace(microsecond=0)).replace("T", " ").replace("Z", "") if ts else "time unknown"
+    return iso(ts.replace(microsecond=0)).replace("T", " ").replace("Z", " UTC") if ts else "time unknown"
 
 
 def build_story(ev, instances, findings, mined, cov) -> list[dict]:

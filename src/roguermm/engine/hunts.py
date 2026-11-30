@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from ..model import EventRecord, Evidence, SourceRef
-from ..util import basename, is_user_writable, normalise_win_path, redact_secrets
+from ..util import basename, is_user_writable, iso, normalise_win_path, redact_secrets
 from .detect import RmmInstance, edata
 
 SEV_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
@@ -193,7 +193,8 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
                            "Attackers install several RMMs for redundant access" + (
                                " and these appeared within 24 hours of each other." if close else "."),
                            firsts[0][0] if firsts else None, [i.key for i in instances],
-                           [(f"{i.name}: first seen {i.first_seen}", i.hits[0].source) for i in instances]))
+                           [(f"{i.name}: first seen {iso(i.first_seen) or 'time unknown'}", i.hits[0].source)
+                            for i in instances]))
         out += _daisy_chain(instances, procs)
 
     for e in procs:

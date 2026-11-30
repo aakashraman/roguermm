@@ -197,6 +197,17 @@ def test_min_severity_and_max_findings(host, tmp_path, capsys):
     assert "Report:" in out.out.split("Key Summary", 1)[1]                    # the summary is the last block
 
 
+def test_every_shown_time_is_labelled_utc(a, host, tmp_path, capsys):
+    ev, an = a
+    rep = report.build(ev, an)
+    seen = [s["text"] for s in rep["story"] if "first seen" in s["text"]]
+    assert seen and all("first seen 20" in t and " UTC, last seen 20" in t for t in seen)
+    p04 = next(f for f in rep["findings"] if f["id"] == "RR-P04")
+    assert all(e["what"].endswith("Z") for e in p04["evidence"])               # ISO UTC, not +00:00
+    _rc, out = _run(host, tmp_path, capsys)
+    assert "Activity Summary (times UTC)" in out.out
+
+
 def test_fail_on_and_ez_csv_flag(host, tmp_path, capsys):
     rc, out = _run(host, tmp_path, capsys, "--fail-on", "rogue", "--ez-csv", str(host / "ez"))
     assert rc == 3 and "ScreenConnect" in out.out

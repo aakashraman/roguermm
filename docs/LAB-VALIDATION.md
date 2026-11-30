@@ -37,11 +37,15 @@ fixes and tests.
 Run inside the lab VM, in an elevated PowerShell:
 
 ```powershell
-Set-TimeZone -Id "Eastern Standard Time"
+Set-TimeZone -Id "UTC"
 ```
 
-A non-UTC zone is deliberate: it shows whether a tool writes local time or UTC (AnyDesk and TeamViewer are open
-questions).
+Every time in the lab is UTC: the VM clock, the journal, `collection.txt`, the EZ tool CSVs and the RogueRMM
+reports. One clock means a journal line, a log line and a report line can be compared as they are.
+
+The trade-off: on a UTC machine local time and UTC are the same, so the lab cannot show whether a vendor log
+writes local time. RogueRMM reads a time with no zone as UTC; that stays an open point for machines in other time
+zones (see "Known limits" in Step 5).
 
 ```powershell
 auditpol /set /subcategory:"Process Creation" /success:enable
@@ -72,7 +76,7 @@ One tool per round, always starting from `clean-baseline`, so each collection ho
 
 1. Revert the VM to `clean-baseline`.
 2. Start a line in the **round journal** (template below) with the VM's UTC time:
-   `(Get-Date).ToUniversalTime()`.
+   `(Get-Date).ToUniversalTime().ToString('u')` (for example `2026-12-01 14:02:11Z`).
 3. Install the tool the way an attacker would (the round says how).
 4. Do the round's actions, writing the UTC time of each one in the journal.
 5. Wait 2 minutes, so logs flush.
@@ -127,7 +131,7 @@ the round answers.
 
 **Verify**
 - `file_transfer_trace.txt`: the real line format, and which word means "to the endpoint".
-- `connection_trace.txt` and `ad_svc.trace` times: UTC or local (Eastern)?
+- `connection_trace.txt` and `ad_svc.trace` times: do they match the journal (UTC), to the minute?
 
 ### Round 2: TeamViewer (free, personal use)
 
@@ -142,7 +146,7 @@ the round answers.
 - The account e-mail, if signed in.
 
 **Verify**
-- `Connections_incoming.txt` times: UTC or local? Is the column order unchanged?
+- `Connections_incoming.txt` times: do they match the journal (UTC)? Is the column order unchanged?
 - Log file phrases for transfers ("Download from", "Send file") in the current version.
 
 ### Round 3: RustDesk (free)
@@ -326,12 +330,16 @@ Summaries are identical.
 ## Step 5: After the lab
 
 1. Fill in the results table below.
-2. Each difference becomes a fix plus a regression test with fictional values. For example: "AnyDesk 9.x writes
-   local time" becomes a fixture with an Eastern-time trace and a test for the UTC conversion.
+2. Each difference becomes a fix plus a regression test with fictional values. For example: "AnyDesk 9.x trace
+   lines have a new column" becomes a fixture with the new line format and a test that reads it.
 3. Update `docs/RMM-ARTIFACTS.md` (U to Lab, with version and date), the KB entries' `status:` fields, and the
    CHANGELOG.
 4. Delete the trials and the lab-only account data; keep the VM snapshots or delete the VMs.
 5. Then v1.0.0: release build, tag, GitHub release. Each step needs your OK.
+
+**Known limits.** The lab runs on UTC, so it cannot show whether a vendor's text log writes local time on a
+machine set to another time zone. RogueRMM reads a time with no zone as UTC. Times from the registry, event logs,
+Prefetch, Amcache and file metadata are stored in UTC by Windows and are not affected.
 
 ## Results
 

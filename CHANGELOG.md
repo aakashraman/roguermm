@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: UTC everywhere
+
+- The lab runs on UTC: `docs/LAB-VALIDATION.md` sets the VM time zone to UTC (was Eastern), and the journal, the
+  collection, the EZ CSVs and the reports share one clock. The plan's "Known limits" notes the trade-off: the lab
+  cannot show whether a vendor text log writes local time on a machine in another zone.
+- Every time RogueRMM shows is labelled UTC: "first seen ... UTC, last seen ... UTC" in the activity text, the
+  console's "Activity Summary (times UTC)" and tool command lines, and ISO `Z` times in the RR-P04 evidence (was a
+  Python `+00:00` value).
+
 ## Unreleased: lab validation plan
 
 - **`docs/LAB-VALIDATION.md`:** a step-by-step plan to check all 11 Full parsers against real installs on a
