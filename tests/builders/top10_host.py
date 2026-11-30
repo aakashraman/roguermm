@@ -40,15 +40,15 @@ SERVICES = {   # name -> (ImagePath, install time)
 }
 
 FILES = {
-    f"{NS_KIT}\\client32.exe": ("2026-03-07T08:30:00Z", b"MZ fictional"),
+    f"{NS_KIT}\\client32.exe": ("2026-03-07T08:30:00Z", b"RogueRMM test placeholder, not a program"),
     f"{NS_KIT}\\client32.ini": ("2026-03-07T08:30:00Z",
                                 f"0xA1B2C3D4\r\n[Client]\r\nSysTray=0\r\nShowUIOnConnect=0\r\nsilent=1\r\n"
                                 f"[HTTP]\r\nGatewayAddress={NS_GATEWAY}:443\r\nSecondaryGateway=\r\n"
                                 "GSK=FK;OBDFAEDFIA@DHE;F\r\nPort=443\r\n".encode()),
     f"{NS_KIT}\\NSM.LIC": ("2026-03-07T08:30:00Z", b"[[Enforce]]\r\n[_License]\r\nlicensee=EXAMPLE-LICENSEE\r\n"
                                                    b"serial_no=NSM000000001\r\n"),
-    f"{NS_KIT}\\PCICL32.DLL": ("2026-03-07T08:30:00Z", b"MZ fictional"),
-    "Windows\\Action1\\action1_agent.exe": ("2026-03-07T09:00:00Z", b"MZ fictional"),
+    f"{NS_KIT}\\PCICL32.DLL": ("2026-03-07T08:30:00Z", b"RogueRMM test placeholder, not a program"),
+    "Windows\\Action1\\action1_agent.exe": ("2026-03-07T09:00:00Z", b"RogueRMM test placeholder, not a program"),
     "Windows\\Action1\\scripts\\deploy_42.ps1": ("2026-03-07T09:02:00Z",
                                                  b'Start-Process msiexec.exe -ArgumentList "/i '
                                                  b'C:\\Windows\\Action1\\scripts\\invitation.ClientSetup.msi /qn"\r\n'),
@@ -59,9 +59,9 @@ FILES = {
     "ProgramData\\JWrapper-Remote Access\\JWAppsSharedConfig\\serviceconfig.xml": (
         "2026-03-07T09:40:05Z", f"<ServiceConfig><ConnectTo>{SH_SERVER}:80</ConnectTo></ServiceConfig>".encode()),
     "ProgramData\\JWrapper-Remote Access\\JWrapper-Remote Access-00001\\simpleservice.exe": ("2026-03-07T09:40:00Z",
-                                                                                          b"MZ fictional"),
-    "ProgramData\\aaa.exe": ("2026-03-07T09:52:00Z", b"MZ fictional"),
-    "Program Files\\RustDesk\\rustdesk.exe": ("2026-03-07T10:15:00Z", b"MZ fictional"),
+                                                                                          b"RogueRMM test placeholder, not a program"),
+    "ProgramData\\aaa.exe": ("2026-03-07T09:52:00Z", b"RogueRMM test placeholder, not a program"),
+    "Program Files\\RustDesk\\rustdesk.exe": ("2026-03-07T10:15:00Z", b"RogueRMM test placeholder, not a program"),
     "Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming\\RustDesk\\config\\RustDesk2.toml": (
         "2026-03-07T10:15:30Z",
         f"rendezvous_server = '{RD_SERVER}:21116'\nnat_type = 1\n\n[options]\ncustom-rendezvous-server = "
@@ -71,7 +71,7 @@ FILES = {
         "2026-03-07T10:15:30Z", b"id = '123456789'\npassword = '00wHhHgHgHgHg'\nsalt = 'x7y8z9'\n"),
     f"Users\\{USER}\\AppData\\Roaming\\RustDesk\\config\\peers\\987654321.toml": ("2026-03-07T10:40:00Z",
                                                                                   b"password = []\n"),
-    "ProgramData\\WinUpdate\\winupdate.exe": ("2026-03-07T11:00:00Z", b"MZ fictional"),
+    "ProgramData\\WinUpdate\\winupdate.exe": ("2026-03-07T11:00:00Z", b"RogueRMM test placeholder, not a program"),
     "ProgramData\\WinUpdate\\winupdate.msh": (
         "2026-03-07T11:00:00Z",
         f"MeshName=Office\r\nMeshType=2\r\nMeshID=0xA1B2C3D4E5F60718293A4B5C6D7E8F90\r\nServerID=1A2B3C4D5E6F7A8B\r\n"

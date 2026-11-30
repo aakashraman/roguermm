@@ -30,7 +30,7 @@ SC_RELAY_IP = "198.51.100.23"           # ScreenConnect relay address cached in 
 
 FILES = {   # path under the system root -> (modified time, content)
     f"Program Files (x86)\\ScreenConnect Client ({SC_ID})\\ScreenConnect.ClientService.exe":
-        ("2026-03-04T14:02:09Z", b"MZ fictional"),
+        ("2026-03-04T14:02:09Z", b"RogueRMM test placeholder, not a program"),
     f"Program Files (x86)\\ScreenConnect Client ({SC_ID})\\system.config":
         ("2026-03-04T14:02:10Z", b'<configuration><ScreenConnect.SystemSettings><setting name="ClientLaunchParameters'
                                  b'Constraint" serializeAs="String"><value>?h=instance-k2m9p1-relay.screenconnect.com'
@@ -66,14 +66,14 @@ FILES = {   # path under the system root -> (modified time, content)
          b"   info 2026-03-04 14:31:03.500       gsvc   4628   3528    3      app.session - Incoming session "
          b"request: 547911884 (Passwd)\r\n"
          b"   info 2026-03-04 14:52:00.000       gsvc   4628   3528    3      app.session - Session closed.\r\n"),
-    f"Users\\{USER}\\Downloads\\AnyDesk.exe": ("2026-03-04T13:49:55Z", b"MZ fictional"),
-    f"Users\\{USER}\\Downloads\\support_tool.exe": ("2026-03-04T13:58:30Z", b"MZ fictional"),
+    f"Users\\{USER}\\Downloads\\AnyDesk.exe": ("2026-03-04T13:49:55Z", b"RogueRMM test placeholder, not a program"),
+    f"Users\\{USER}\\Downloads\\support_tool.exe": ("2026-03-04T13:58:30Z", b"RogueRMM test placeholder, not a program"),
     f"Users\\{USER}\\Downloads\\invitation_cp.ClientSetup.msi": ("2026-03-04T14:01:30Z", b"fictional msi"),
-    f"Users\\{USER}\\AppData\\Roaming\\rd\\rustdesk.exe": ("2026-03-04T14:01:50Z", b"MZ fictional"),
+    f"Users\\{USER}\\AppData\\Roaming\\rd\\rustdesk.exe": ("2026-03-04T14:01:50Z", b"RogueRMM test placeholder, not a program"),
     f"Users\\{USER}\\Documents\\ConnectWiseControl\\Files\\WebBrowserPassView.exe":
-        ("2026-03-04T14:40:00Z", b"MZ fictional"),
+        ("2026-03-04T14:40:00Z", b"RogueRMM test placeholder, not a program"),
     "Windows\\Temp\\ScreenConnect\\25.2.4.9229\\Temp\\output.txt": ("2026-03-04T14:45:00Z", b"PIN: 0000\r\n"),
-    f"Users\\{USER}\\Downloads\\setup.exe": ("2026-02-01T10:00:00Z", b"MZ unrelated installer"),
+    f"Users\\{USER}\\Downloads\\setup.exe": ("2026-02-01T10:00:00Z", b"RogueRMM test placeholder (unrelated installer), not a program"),
 }
 
 TASK_XML = f"""<?xml version="1.0" encoding="UTF-16"?>

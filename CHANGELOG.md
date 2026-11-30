@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased: phase 5 part 2, standalone exe
+
+- **`scripts\build_release.ps1`** writes `dist\`. It runs the test suite, then builds:
+  - the wheel
+  - `roguermm.exe` (PyInstaller one-file, about 14 MB, with Windows version info)
+  - the release zip: the exe, README, LICENSE, CHANGELOG, docs, config and the demo host
+  - `SHA256SUMS.txt` (LF line endings)
+- **`scripts\smoke_test.py`** runs the exe from the unzipped release, from a scratch folder, through 14 checks:
+  version, help, kb, catalog, attack, triage on the demo host, output files and report contents, `--summary`,
+  `--fail-on`, and bad input. `-TestWheel` also smoke-tests the wheel in a fresh venv; it downloads dependencies,
+  so it is off by default.
+- **`scripts\make_demo.py`** writes the fictional demo host FIN-WS11 (`examples\FIN-WS11` in the zip).
+- Placeholder executables in test fixtures and the demo are plain text. Defender quarantined a 12-byte
+  "MZ fictional" `rustdesk.exe` as Trojan:Win32/Bearfoos.A!ml, a false positive. A test now checks every builder.
+- `python -m roguermm` uses an absolute import, so the same file is the exe's entry point.
+
 ## 0.6.0.dev0 (unreleased): phase 5 part 1, Key Summary, triage flags, fleet hunts, --ez-csv
 
 - **Key Summary:** the last block in the terminal, the top of `report.html`, `report.md` and a new `summary.txt`.

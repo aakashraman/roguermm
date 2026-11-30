@@ -39,11 +39,11 @@ SERVICES = {   # name -> (ImagePath, install time)
 }
 
 FILES = {
-    "Program Files (x86)\\AnyDesk\\AnyDesk.exe": ("2026-03-05T08:55:00Z", b"MZ fictional"),
+    "Program Files (x86)\\AnyDesk\\AnyDesk.exe": ("2026-03-05T08:55:00Z", b"RogueRMM test placeholder, not a program"),
     "ProgramData\\AnyDesk\\service.conf": ("2026-03-05T08:55:10Z",
                                           b"ad.anynet.id=987654321\nad.anynet.pwd_hash=0f1e2d3c4b5a69788796a5b4c3d2e1f0\n"
                                           b"ad.anynet.pwd_salt=aabbccddeeff\n"),
-    "Program Files\\TeamViewer\\TeamViewer_Service.exe": ("2026-03-05T10:00:00Z", b"MZ fictional"),
+    "Program Files\\TeamViewer\\TeamViewer_Service.exe": ("2026-03-05T10:00:00Z", b"RogueRMM test placeholder, not a program"),
     "Program Files\\TeamViewer\\Connections_incoming.txt": (
         "2026-03-05T10:40:12Z",
         f"{TV_REMOTE_ID}\tOPS-LAPTOP\t05-03-2026 10:10:01\t05-03-2026 10:40:12\tAdministrator\tRemoteControl\t"
@@ -56,8 +56,8 @@ FILES = {
         b'2026/03/05 10:14:02.500  2140  3312 S0   Download from "C:\\Transfer\\config.cmd" to '
         b'"C:\\Users\\Administrator\\config.cmd" (1.2 KB)\r\n'
         b"2026/03/05 10:30:44.900  2140  3312 S0   Send file C:\\Transfer\\export.zip (8.4 MB)\r\n"),
-    "Program Files (x86)\\LogMeIn\\x64\\LogMeIn.exe": ("2026-02-10T07:00:00Z", b"MZ fictional"),
-    "Program Files\\ATERA Networks\\AteraAgent\\AteraAgent.exe": ("2026-03-05T09:00:05Z", b"MZ fictional"),
+    "Program Files (x86)\\LogMeIn\\x64\\LogMeIn.exe": ("2026-02-10T07:00:00Z", b"RogueRMM test placeholder, not a program"),
+    "Program Files\\ATERA Networks\\AteraAgent\\AteraAgent.exe": ("2026-03-05T09:00:05Z", b"RogueRMM test placeholder, not a program"),
     "Windows\\Temp\\AteraSetupLog.txt": (
         "2026-03-05T09:00:20Z",
         f"2026-03-05 09:00:01 Setup started\r\n2026-03-05 09:00:02 AccountId: {ATERA_ACCOUNT} IntegratorLogin: "
@@ -66,7 +66,7 @@ FILES = {
         "2026-03-05T09:20:15Z",
         b'2026-03-05 09:20:11 Command: net group "domain admins" /domain\r\n'
         b"2026-03-05 09:20:12 Output: Administrator  svc_backup\r\n"),
-    "Program Files (x86)\\Splashtop\\Splashtop Remote\\Server\\SRService.exe": ("2026-03-05T09:05:00Z", b"MZ"),
+    "Program Files (x86)\\Splashtop\\Splashtop Remote\\Server\\SRService.exe": ("2026-03-05T09:05:00Z", b"RogueRMM test placeholder, not a program"),
     "ProgramData\\Splashtop\\Temp\\log\\FTCLog.txt": (
         "2026-03-05T11:20:41Z",
         f"2026-03-05 11:02:13 | upload | C:\\Users\\Public\\rclone.exe | success | {SPLASHTOP_IP}\r\n"

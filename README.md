@@ -17,7 +17,7 @@ tells you, in one run:
 It is **read-only**. RogueRMM never changes the evidence, never runs the playbook commands it prints, and makes no
 network calls.
 
-> **Status: phase 5, heading for v1.0.0.** Dedicated parsers for the 11 most abused RMMs (list below); every other
+> **Status: phase 5, heading for v1.0.0** (standalone exe builds; lab validation pending). Dedicated parsers for the 11 most abused RMMs (list below); every other
 > LOLRMM tool gets the generic analysis.
 
 ---
@@ -40,14 +40,18 @@ network calls.
 
 ## Quick start
 
-**1. Install** (Python 3.11 or later; a standalone Windows exe comes with v1.0.0):
+**1. Install**, either way:
 
-```powershell
-cd C:\Tools\roguermm
-py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -e .
-```
+- **Standalone exe (no Python needed):** unzip `roguermm-<version>-windows-x64.zip` and use `roguermm.exe` from that
+  folder. Check the download against `SHA256SUMS.txt` first (`Get-FileHash roguermm-*.zip`).
+- **Python package** (Python 3.11 or later):
+
+  ```powershell
+  cd C:\Tools\roguermm
+  py -3 -m venv .venv
+  .\.venv\Scripts\Activate.ps1
+  pip install -e .
+  ```
 
 **2. Point it at a host's evidence**: a mounted image, a KAPE or Velociraptor collection, or a folder of hives and
 event logs.
@@ -59,6 +63,16 @@ roguermm triage --root C:\Cases\HOST01\kape
 **3. Read the Key Summary** at the bottom of the terminal output, then open `report.html` for the details.
 
 That's it. Everything else in this README is optional.
+
+**Try it first on the demo host.** The release zip includes `examples\FIN-WS11`, a fictional workstation with
+SimpleHelp, a NetSupport RAT kit, RustDesk, a renamed MeshAgent and Action1. Its hives and files are generated, and
+its "executables" are text placeholders.
+
+```powershell
+.\roguermm.exe triage --root examples\FIN-WS11 --summary
+```
+
+From a source checkout, write the same demo host with `python scripts\make_demo.py examples\FIN-WS11`.
 
 ---
 
@@ -293,6 +307,17 @@ ransomware cases). Per-tool artifact notes: [docs/RMM-ARTIFACTS.md](docs/RMM-ART
 pip install -e ".[dev]"
 pytest -q
 ```
+
+Build a release (standalone exe, wheel, smoke test, SHA-256 hashes into `dist\`):
+
+```powershell
+pip install -e ".[dev,build]"
+powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
+```
+
+`scripts\smoke_test.py` runs the built `roguermm.exe` from the unzipped release against the demo host and checks
+every documented result. Add `-TestWheel` to also install the wheel into a fresh virtual environment; that downloads
+its dependencies from PyPI.
 
 Tests build fictional hosts (documentation-range IPs, `example.*` domains) with real registry hives and files. Design
 and hunt catalogue: [docs/DESIGN.md](docs/DESIGN.md). Knowledge-base format: [docs/KNOWLEDGE-BASE.md](docs/KNOWLEDGE-BASE.md).

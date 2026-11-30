@@ -14,6 +14,9 @@ pytest -q                                # must stay green; run after every chan
 roguermm triage --root <evidence> --out <folder>
 roguermm kb validate
 python scripts\update_attack.py          # new ATT&CK version -> regenerate attack\enterprise-attack.json, then pytest
+python scripts\make_demo.py <folder>     # the fictional demo host FIN-WS11 (README sample output)
+pip install -e ".[dev,build]"; powershell -ExecutionPolicy Bypass -File scripts\build_release.ps1
+                                         # dist\: roguermm.exe zip + wheel, smoke-tested, SHA256SUMS (-TestWheel downloads deps)
 ```
 
 ## Architecture (keep these boundaries)
@@ -58,6 +61,12 @@ cli.py        triage | catalog | kb | attack
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
 - Never start PowerShell/cmd with playbook text (reg save, sc delete, firewall block-all) from tests or tools:
   Microsoft Defender flagged that command line as Trojan:Win32/Commando.A!ml (2026-11-29). Check quoting in Python.
+- Placeholder executables in fixtures and the demo are plain text, never `MZ...`: Defender quarantined a 12-byte
+  "MZ fictional" rustdesk.exe in the demo folder (Trojan:Win32/Bearfoos.A!ml, 2026-11-29). A test checks every builder.
+- Bash heredocs in this shell halve backslashes (`\\n` arrives as `\n`): write Python patch scripts with the Write
+  tool, or use Edit.
+- EvtxECmd `RecordNumber` is the record number pyevtx reports; `EventRecordId` can differ (log recreated). Empty
+  `<Data Name="x"/>` is "" in both readers. `--ez-csv` was checked 57/57 identical on a real System log.
 
 ## Working agreements
 - No downloads (pip, curl, gh, web) without the owner's explicit OK for that download.
