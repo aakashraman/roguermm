@@ -9,14 +9,15 @@ from roguermm.loader import load
 from tests.builders import hosts
 
 SECTIONS = ["schema", "tool", "generated", "evidence", "host", "users", "verdict", "rmm_instances", "story",
-            "attack_matrix", "findings", "pivots", "playbook", "timeline", "coverage", "warnings"]
+            "attack_matrix", "findings", "pivots", "playbook", "timeline", "coverage", "warnings",
+            "fleet_hunts", "summary"]
 
 
 def test_report_contract(kape_host):
     ev, _ = load(str(kape_host))
     r = report.build(ev)
     assert list(r) == SECTIONS
-    assert r["schema"] == "roguermm.report/0.2" and r["tool"]["attack_version"] == "20.1"
+    assert r["schema"] == "roguermm.report/0.3" and r["tool"]["attack_version"] == "20.1"
     assert r["host"]["hostname"] == hosts.HOST and r["host"]["os_install_time"] == "2025-06-10T08:00:00Z"
     assert [t["name"] for t in r["attack_matrix"]][6:8] == ["Stealth", "Defense Impairment"]
     assert set(r["playbook"]) == {"preserve", "contain", "eradicate", "recover", "mistakes"}
@@ -43,8 +44,8 @@ def test_markdown_has_host_and_coverage(kape_host):
 def test_cli_triage_writes_report_files(kape_host, tmp_path, capsys):
     out = tmp_path / "out"
     assert main(["triage", "--root", str(kape_host), "--out", str(out), "-q"]) == 0
-    assert sorted(p.name for p in out.iterdir()) == ["pivots.csv", "report.html", "report.json", "report.md",
-                                                     "timeline.csv"]
+    assert sorted(p.name for p in out.iterdir()) == ["fleet-hunts.md", "pivots.csv", "report.html", "report.json",
+                                                     "report.md", "summary.txt", "timeline.csv"]
     text = capsys.readouterr().out
     assert hosts.HOST in text and "ROGUE RMM" in text and "report.html" in text
     assert json.loads((out / "report.json").read_text(encoding="utf-8"))["host"]["hostname"] == hosts.HOST
@@ -52,7 +53,7 @@ def test_cli_triage_writes_report_files(kape_host, tmp_path, capsys):
 
 def test_cli_triage_json_to_stdout(kape_host, tmp_path, capsys):
     assert main(["triage", "--root", str(kape_host), "--out", str(tmp_path / "o"), "--json", "-q"]) == 0
-    assert json.loads(capsys.readouterr().out)["schema"] == "roguermm.report/0.2"
+    assert json.loads(capsys.readouterr().out)["schema"] == "roguermm.report/0.3"
 
 
 def test_cli_bad_root_exits_2(tmp_path, capsys):

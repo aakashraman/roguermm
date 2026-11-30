@@ -465,8 +465,8 @@ Machine outputs: `findings.json` (stable schema), `timeline.csv` (Timeline Explo
 | 1 | **Generic engine for all 358 LOLRMM tools**: catalog snapshot plus `catalog update`, detection, activity window, generic hunts (daisy chain, portable, multiple RMMs, renamed, hidden, shells, tampering), log miner, narrative engine, IR playbook, HTML report | Any LOLRMM tool on a synthetic host gets all four outputs. Lab: one tool with no parser yet is analysed correctly |
 | 2 | **ScreenConnect** full parser (client side): controller from ImagePath, sessions, commands and transfers, Temp scripts, hiding, extra persistence. **Done** (19c54e1); server mode (Session.db, CVE-2024-1709) deferred | Synthetic scenario correct; lab install on the VM pending |
 | 3 | SANS poster tools **AnyDesk, TeamViewer, LogMeIn**, plus Atera and Splashtop. **Done** | Per-tool fixtures; lab pending |
-| 4 | The rest of the **top 10 most abused**: **SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1** | Per-tool fixtures |
-| 5 | Lab validation of every Full parser on the Windows VM (turn U artifacts into Lab), fleet hunt queries, `--ez-csv`, docs, examples, exe build, v1.0.0 | Same release checklist as USBHawk |
+| 4 | The rest of the **top 10 most abused**: **SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1**. **Done** (57def61) | Per-tool fixtures |
+| 5 | Lab validation of every Full parser on the Windows VM (turn U artifacts into Lab), fleet hunt queries, `--ez-csv`, docs, examples, exe build, v1.0.0. **Part 1 done:** Key Summary, triage flags, fleet hunts (KQL / SPL), `--ez-csv`, README. **Pending:** lab validation, exe build, release | Same release checklist as USBHawk |
 
 The generic engine comes first because it makes **every** RMM work from day one. Each dedicated
 parser after that only adds depth.

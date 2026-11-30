@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.6.0.dev0 (unreleased): phase 5 part 1, Key Summary, triage flags, fleet hunts, --ez-csv
+
+- **Key Summary:** the last block in the terminal, the top of `report.html`, `report.md` and a new `summary.txt`.
+  It shows the verdict, counts, each tool with its controller and allowed state, the top 5 risks, the ATT&CK
+  tactics, what to block (one entry per host, its ports together), what to hunt for, the first 3 steps, and any
+  evidence gaps.
+- **Fleet hunts** (`fleet-hunts.md`, a report section, `fleet_hunts` in the JSON): KQL for Defender XDR / Sentinel
+  and SPL for Splunk. Four questions: who else talks to the same controller, runs the same tools (names and
+  SHA-1), has the same service, or reaches the same RMM vendors. Values are quoted for each language. Allowlisted
+  tools are left out.
+- **`--ez-csv DIR`:** reads EvtxECmd, PECmd and AmcacheParser CSVs, recognised by their headers.
+  - EvtxECmd: checked against EvtxECmd output for a real System log. All 57 service installs are identical to the
+    raw `.evtx` read: record number, provider and every data field.
+  - PECmd and AmcacheParser: read by their documented columns; lab check pending.
+  - The raw artifact wins when both exist, and coverage reports the fuller source for each log.
+- **New triage flags:**
+  - input: `--ez-csv`
+  - output files: `--formats` (html, md, json, csv, txt, hunts), `--open`
+  - terminal view: `--summary`, `--min-severity`, `--max-findings`, `--no-color`, `--no-banner`
+  - scripting: `--fail-on rogue|review` (exit code 3)
+- `triage -h` groups the flags (input, output files, terminal view, scripting) and adds examples and exit codes.
+- The IOCs line in the terminal now shows relays, servers, tenants, accounts and remote IDs.
+- Report schema is now `roguermm.report/0.3`, which adds `summary` and `fleet_hunts`.
+- README rewritten: quick start, outputs, verdicts, every flag, recipes, evidence, allowlist, supported tools,
+  safety.
+
 ## 0.5.0.dev0 (unreleased): phase 4, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1
 
 - Curated knowledge-base entries and dedicated parsers that complete the top 10 most abused RMMs:

@@ -21,7 +21,7 @@ from ..loader import coverage
 from ..model import Evidence, to_jsonable
 from ..util import iso
 
-SCHEMA = "roguermm.report/0.2"
+SCHEMA = "roguermm.report/0.3"
 
 
 def _instance(i, mined) -> dict:
@@ -100,7 +100,7 @@ def build(ev: Evidence, analysis=None, *, generated: datetime | None = None) -> 
     else:
         verdict, matrix = a.verdict, a.matrix
     snap = catalog.snapshot_info()
-    return {
+    rep = {
         "schema": SCHEMA,
         "tool": {"name": "RogueRMM", "full_name": FULL_NAME, "subtitle": SUBTITLE, "version": __version__,
                  "attack_version": attack.version(),
@@ -131,7 +131,10 @@ def build(ev: Evidence, analysis=None, *, generated: datetime | None = None) -> 
             },
         },
         "warnings": list(ev.warnings),
+        "fleet_hunts": a.fleet if a else [],
     }
+    rep["summary"] = key_summary(rep)
+    return rep
 
 
 # --------------------------------------------------------------------------- renderers
@@ -152,6 +155,9 @@ def render_html(report: dict) -> str:
     return _template("report.html.j2").render(r=report)
 
 
+NL = "\n"
+
+
 def _md_escape(text) -> str:
     return str(text if text is not None else "-").replace("|", "\\|").replace("\n", " ")
 
@@ -163,8 +169,10 @@ def render_markdown(report: dict) -> str:
     lines = [f"# RogueRMM: {h.get('hostname') or 'unknown host'}", "", f"*{r['tool']['subtitle']}*", "",
              f"RogueRMM {r['tool']['version']} · ATT&CK {r['tool']['attack_version']} · LOLRMM "
              f"{r['tool']['catalog']['lolrmm_snapshot']} · generated {r['generated']}", "",
-             "## Verdict", "", f"**{v.get('label', '')}: {v['headline']}**", "", v["detail"], "",
-             "## Host", "", "| Field | Value |", "|---|---|"]
+             "## Verdict", "", f"**{v.get('label', '')}: {v['headline']}**", "", v["detail"], ""]
+    if r.get("summary"):
+        lines += ["## Key Summary", "", "```text", render_summary_text(r).rstrip(), "```", ""]
+    lines += ["## Host", "", "| Field | Value |", "|---|---|"]
     for label, key in (("Hostname", "hostname"), ("Domain", "domain"), ("OS", "os_product"), ("Build", "os_build"),
                        ("Version", "os_display_version"), ("Installed (UTC)", "os_install_time"),
                        ("Time zone", "timezone_key")):
@@ -214,6 +222,10 @@ def render_markdown(report: dict) -> str:
                     if c:
                         lines += ["", f"   ```{label}", f"   {c}", "   ```"]
             lines.append("")
+    if r.get("fleet_hunts"):
+        from ..engine.fleet import render_markdown as fleet_md
+        body = fleet_md(r["fleet_hunts"], h.get("hostname")).split(NL, 1)[1]
+        lines += ["## Fleet Hunts", body.replace(NL + "## ", NL + "### "), ""]
     lines += ["## Evidence Coverage", "", "| Log | Status | Records | First (UTC) | Last (UTC) | Used for |",
               "|---|---|---|---|---|---|"]
     for row in r["coverage"]["logs"]:
@@ -226,27 +238,121 @@ def render_markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
-def write_all(report: dict, out_dir: str) -> dict[str, str]:
-    """report.json, report.md, report.html, timeline.csv (Timeline Explorer) and pivots.csv."""
+FORMATS = ("html", "md", "json", "csv", "txt", "hunts")
+FILES = {"html": "report.html", "md": "report.md", "json": "report.json", "timeline": "timeline.csv",
+         "pivots": "pivots.csv", "summary": "summary.txt", "hunts": "fleet-hunts.md"}
+_FILE_FORMAT = {"html": "html", "md": "md", "json": "json", "timeline": "csv", "pivots": "csv", "summary": "txt",
+                "hunts": "hunts"}
+
+
+def write_all(report: dict, out_dir: str, formats=FORMATS) -> dict[str, str]:
+    """Write the chosen outputs: report.html / .md / .json, timeline.csv (Timeline Explorer) and pivots.csv (csv),
+    summary.txt (txt), fleet-hunts.md (hunts)."""
+    from ..engine.fleet import render_markdown as fleet_md
+    unknown = set(formats) - set(FORMATS)
+    if unknown:
+        raise ValueError(f"unknown output format(s): {', '.join(sorted(unknown))} (choose from {', '.join(FORMATS)})")
     os.makedirs(out_dir, exist_ok=True)
-    paths = {k: os.path.join(out_dir, n) for k, n in (("html", "report.html"), ("md", "report.md"),
-                                                     ("json", "report.json"), ("timeline", "timeline.csv"),
-                                                     ("pivots", "pivots.csv"))}
-    with open(paths["json"], "w", encoding="utf-8") as fh:
-        json.dump(report, fh, indent=2, ensure_ascii=False)
-        fh.write("\n")
-    with open(paths["md"], "w", encoding="utf-8") as fh:
-        fh.write(render_markdown(report))
-    with open(paths["html"], "w", encoding="utf-8") as fh:
-        fh.write(render_html(report))
-    with open(paths["timeline"], "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["Timestamp (UTC)", "Tool", "Kind", "What", "Source", "Strength/Confidence"])
-        for t in report["timeline"]:
-            w.writerow([t["ts"] or "", t["tool"], t["kind"], t["what"], t["source"], t["strength"]])
-    with open(paths["pivots"], "w", encoding="utf-8-sig", newline="") as fh:
-        w = csv.writer(fh)
-        w.writerow(["Kind", "Value", "Tool", "Why"])
-        for p in report["pivots"]:
-            w.writerow([p["kind"], p["value"], p["tool"], p["why"]])
+    paths = {k: os.path.join(out_dir, n) for k, n in FILES.items() if _FILE_FORMAT[k] in formats}
+    if "json" in paths:
+        with open(paths["json"], "w", encoding="utf-8") as fh:
+            json.dump(report, fh, indent=2, ensure_ascii=False)
+            fh.write("\n")
+    if "md" in paths:
+        with open(paths["md"], "w", encoding="utf-8") as fh:
+            fh.write(render_markdown(report))
+    if "html" in paths:
+        with open(paths["html"], "w", encoding="utf-8") as fh:
+            fh.write(render_html(report))
+    if "timeline" in paths:
+        with open(paths["timeline"], "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["Timestamp (UTC)", "Tool", "Kind", "What", "Source", "Strength/Confidence"])
+            for t in report["timeline"]:
+                w.writerow([t["ts"] or "", t["tool"], t["kind"], t["what"], t["source"], t["strength"]])
+    if "pivots" in paths:
+        with open(paths["pivots"], "w", encoding="utf-8-sig", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["Kind", "Value", "Tool", "Why"])
+            for p in report["pivots"]:
+                w.writerow([p["kind"], p["value"], p["tool"], p["why"]])
+    if "summary" in paths:
+        with open(paths["summary"], "w", encoding="utf-8") as fh:
+            fh.write(render_summary_text(report))
+    if "hunts" in paths:
+        with open(paths["hunts"], "w", encoding="utf-8") as fh:
+            fh.write(fleet_md(report.get("fleet_hunts", []), report["host"].get("hostname")))
     return paths
+
+
+# --------------------------------------------------------------------------- key summary
+BLOCK_KINDS = ("relay", "server", "ip", "domain")
+HUNT_KINDS = ("instance id", "tenant", "account", "remote id", "operator", "service name", "sha1")
+LOG_GAPS = ("System", "Security", "Application", "Microsoft-Windows-Sysmon/Operational")
+
+
+def _block_list(pivots) -> list[str]:
+    """One entry per host, its ports together: '203.0.113.120:21116/21117'."""
+    ports: dict[str, list[str]] = {}
+    for p in pivots:
+        if p["kind"] in BLOCK_KINDS:
+            host, sep, port = str(p["value"]).rpartition(":") if p["kind"] in ("relay", "server") else ("", "", "")
+            if not sep or not port.isdigit():
+                host, port = str(p["value"]), ""
+            got = ports.setdefault(host, [])
+            if port and port not in got:
+                got.append(port)
+    return [f"{h}:{'/'.join(ps)}" if ps else h for h, ps in ports.items()]
+
+
+def key_summary(rep: dict) -> dict:
+    """The few facts a responder needs first: verdict, tools and who controls them, the top findings, what to block,
+    what to hunt for, and the first steps. Same data in the terminal, summary.txt and the HTML page."""
+    fs = rep["findings"]
+    count = {s: sum(1 for f in fs if f["severity"] == s) for s in ("high", "medium", "low", "info")}
+    tactics = [row["name"] for row in rep["attack_matrix"] if row["observed"]]
+    pb = rep["playbook"]
+    steps = pb.get("preserve", [])[:1] + pb.get("contain", [])[:2]
+    return {
+        "verdict": rep["verdict"].get("label"), "status": rep["verdict"].get("status"),
+        "headline": rep["verdict"].get("headline"),
+        "counts": {"tools": len(rep["rmm_instances"]), **count},
+        "tools": [{"name": i["name"], "modes": i["modes"], "controller": controller_label(i),
+                   "allowed": i["authorized"]} for i in rep["rmm_instances"]],
+        "top_findings": [{"severity": f["severity"], "id": f["id"], "title": f["title"]}
+                         for f in fs if f["severity"] in ("high", "medium")][:5],
+        "tactics": tactics,
+        "techniques": len({t["id"] for row in rep["attack_matrix"] for t in row["observed"]}),
+        "block": _block_list(rep["pivots"])[:8],
+        "hunt": [f"{p['kind']} {p['value']}" for p in rep["pivots"] if p["kind"] in HUNT_KINDS][:8],
+        "next_steps": [s["text"] for s in steps],
+        "gaps": [f"{r['log']} {r['status']}" for r in rep["coverage"]["logs"]
+                 if r["status"] != "present" and r["log"] in LOG_GAPS] if rep["rmm_instances"] else [],
+    }
+
+
+def render_summary_text(rep: dict) -> str:
+    """summary.txt: plain text, short enough to paste into a ticket or chat."""
+    s = rep["summary"]
+    h = rep["host"]
+    c = s["counts"]
+    out = [f"RogueRMM {rep['tool']['version']} key summary: {h.get('hostname') or '?'} ({rep['generated']})", "",
+           f"Verdict     {s['verdict']}: {s['headline']}",
+           f"Counts      {c['tools']} RMM tool(s); findings {c['high']} high, {c['medium']} medium, {c['low']} low"]
+    for n, t in enumerate(s["tools"]):
+        allowed = "allowed ?" if t["allowed"] is None else ("allowed" if t["allowed"] else "NOT allowed")
+        out.append(f"{'Tools' if n == 0 else '':<12}{t['name']} ({', '.join(t['modes'])}) -> {t['controller']} "
+                   f"[{allowed}]")
+    for n, f in enumerate(s["top_findings"]):
+        out.append(f"{'Top risks' if n == 0 else '':<12}{f['severity'].upper():<6} {f['id']}  {f['title']}")
+    if s["tactics"]:
+        out.append(f"{'ATT&CK':<12}{s['techniques']} technique(s): {', '.join(s['tactics'])}")
+    if s["block"]:
+        out.append(f"{'Block':<12}{', '.join(s['block'])}")
+    if s["hunt"]:
+        out.append(f"{'Hunt for':<12}{'; '.join(s['hunt'])}")
+    for n, st in enumerate(s["next_steps"], 1):
+        out.append(f"{'Do first' if n == 1 else '':<12}{n}. {st}")
+    if s["gaps"]:
+        out.append(f"{'Gaps':<12}{', '.join(s['gaps'])}")
+    return "\n".join(out) + "\n"

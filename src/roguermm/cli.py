@@ -1,6 +1,7 @@
 """roguermm command line.
 
-  roguermm triage --root <evidence> [--allow allowlist.yml] [--out <folder>] [--json] [-q]
+  roguermm triage --root <evidence> [--allow allowlist.yml] [--ez-csv <folder>] [--out <folder>] [--summary] ...
+                  (roguermm triage -h lists every option)
   roguermm catalog [info | search <text> | update]
   roguermm kb [list | validate]
   roguermm attack <technique id>...
@@ -31,7 +32,22 @@ EXAMPLES = """examples:
   roguermm triage --root C:\\Cases\\HOST01 --allow allowlist.yml --out C:\\Cases\\HOST01\\roguermm
   roguermm catalog search anydesk                     what RogueRMM knows about a tool
   roguermm attack T1219.002 T1562.001                 look up / validate ATT&CK IDs
+
+run "roguermm triage -h" for every triage option.
 """
+
+TRIAGE_EXAMPLES = """examples:
+  roguermm triage --root E:\\                                       mounted image
+  roguermm triage --root C:\\Cases\\HOST01\\kape --allow allow.yml     KAPE collection, approved tools allowlisted
+  roguermm triage --root C:\\Cases\\HOST01 --summary                  verdict and Key Summary only
+  roguermm triage --root C:\\Cases\\HOST01 --min-severity high        terminal shows high findings only
+  roguermm triage --root C:\\Cases\\HOST01 --ez-csv C:\\Cases\\HOST01\\ez  use EvtxECmd / PECmd / AmcacheParser CSVs
+  roguermm triage --root C:\\Cases\\HOST01 --formats html,txt --open  just the HTML and summary.txt, then open it
+  roguermm triage --root C:\\Cases\\HOST01 -q --no-color --fail-on review > HOST01.txt   scripted sweep
+
+exit codes: 0 done, 2 bad input (no evidence, bad allowlist, bad option), 3 verdict matched --fail-on
+"""
+FAIL_ON = {"rogue": {"rogue"}, "review": {"rogue", "review"}}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -45,12 +61,35 @@ def _parser() -> argparse.ArgumentParser:
     t = sub.add_parser("triage", help="analyse one host's evidence: tools, artifacts, story, ATT&CK, playbook",
                        description="Analyse one Windows host: a mounted image, a KAPE / Velociraptor triage folder, "
                                    "or loose hives and event logs.")
-    t.add_argument("--root", required=True, help="evidence folder or drive (one host)")
-    t.add_argument("--allow", metavar="YML", help="allowlist of approved RMM tools / instances (see "
-                                                  "config/allowlist.example.yml)")
-    t.add_argument("--out", help="output folder (default: .\\roguermm-out\\<host>-<UTC time>)")
-    t.add_argument("--json", action="store_true", help="print the report JSON to stdout instead of the summary")
-    t.add_argument("-q", "--quiet", action="store_true", help="no banner, no progress lines (findings still shown)")
+    t.formatter_class = argparse.RawDescriptionHelpFormatter
+    t.epilog = TRIAGE_EXAMPLES
+    g = t.add_argument_group("input")
+    g.add_argument("--root", required=True, help="evidence folder or drive (one host): mounted image, KAPE / "
+                                                 "Velociraptor collection, or a folder of hives and logs")
+    g.add_argument("--allow", metavar="YML", help="allowlist of approved RMM tools, instances and controllers "
+                                                  "(see config/allowlist.example.yml)")
+    g.add_argument("--ez-csv", metavar="DIR", help="folder of Eric Zimmerman tool CSVs (EvtxECmd, PECmd, "
+                                                   "AmcacheParser) to use when the raw logs / Prefetch / Amcache "
+                                                   "are not in --root")
+    g = t.add_argument_group("output files")
+    g.add_argument("--out", metavar="DIR", help="output folder (default: .\\roguermm-out\\<host>-<UTC time>)")
+    g.add_argument("--formats", metavar="LIST", default=",".join(report.FORMATS),
+                   help="files to write, comma separated: html, md, json, csv (timeline + pivots), txt "
+                        "(summary.txt), hunts (fleet-hunts.md). Default: all")
+    g.add_argument("--open", action="store_true", help="open report.html in the default browser when done")
+    g = t.add_argument_group("terminal view")
+    g.add_argument("--summary", action="store_true", help="print only the verdict and the Key Summary")
+    g.add_argument("--min-severity", choices=["high", "medium", "low", "info"], default="info",
+                   help="hide findings below this severity in the terminal (the report keeps all)")
+    g.add_argument("--max-findings", type=int, default=console.MAX_FINDINGS, metavar="N",
+                   help=f"findings shown in the terminal (default {console.MAX_FINDINGS}; 0 = all)")
+    g.add_argument("--json", action="store_true", help="print the report JSON to stdout instead of the terminal view")
+    g.add_argument("--no-color", action="store_true", help="plain text, no colours (for logs and tickets)")
+    g.add_argument("--no-banner", action="store_true", help="skip the ASCII banner")
+    g.add_argument("-q", "--quiet", action="store_true", help="no banner, no progress lines (results still shown)")
+    g = t.add_argument_group("scripting")
+    g.add_argument("--fail-on", choices=["rogue", "review"],
+                   help="exit code 3 when the verdict is ROGUE RMM (rogue) or ROGUE RMM / REVIEW (review)")
 
     c = sub.add_parser("catalog", help="the RMM tool catalog (LOLRMM snapshot + curated knowledge base)")
     c.add_argument("action", nargs="?", default="info", choices=["info", "search", "update"])
@@ -71,7 +110,19 @@ def _progress(con: Console, quiet: bool):
 
 
 def cmd_triage(args, out: Console, err: Console) -> int:
-    show_banner(args.quiet)
+    formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
+    bad = sorted(set(formats) - set(report.FORMATS))
+    if bad or not formats:
+        err.print(f"[red]error:[/red] --formats: unknown {', '.join(bad) or '(empty)'}; choose from "
+                  f"{', '.join(report.FORMATS)}", highlight=False)
+        return 2
+    if args.max_findings < 0:
+        err.print("[red]error:[/red] --max-findings must be 0 (all) or more", highlight=False)
+        return 2
+    if args.ez_csv and not os.path.isdir(args.ez_csv):
+        err.print(f"[red]error:[/red] --ez-csv: {args.ez_csv} is not a folder", highlight=False)
+        return 2
+    show_banner(args.quiet or args.no_banner or args.json)
     allow = None
     if args.allow:
         try:
@@ -85,16 +136,34 @@ def cmd_triage(args, out: Console, err: Console) -> int:
     except EvidenceError as exc:
         err.print(f"[red]error:[/red] {exc}", highlight=False)
         return 2
+    if args.ez_csv:
+        from .artifacts import ezcsv
+        n = ezcsv.load_ez_csv(ev, args.ez_csv, want=default_want(vendor))
+        _progress(err, args.quiet)(f"parsed EZ tool CSVs {args.ez_csv} ({n} records)")
     result = analyze(ev, allow)
     rep = report.build(ev, result)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out_dir = args.out or os.path.join("roguermm-out", f"{ev.host.hostname}-{stamp}")
-    files = report.write_all(rep, out_dir)
+    files = report.write_all(rep, out_dir, formats)
     if args.json:
         print(json.dumps(rep, indent=2, ensure_ascii=False))
     else:
-        console.render(rep, paths.mode, files, out)
+        console.render(rep, paths.mode, files, out, summary_only=args.summary, min_severity=args.min_severity,
+                       max_findings=args.max_findings)
+    if args.open and "html" in files:
+        _open(files["html"], err)
+    if args.fail_on and rep["verdict"]["status"] in FAIL_ON[args.fail_on]:
+        return 3
     return 0
+
+
+def _open(path: str, err: Console) -> None:
+    """Show the finished report: the user's own browser opens a local file RogueRMM just wrote."""
+    import webbrowser
+    try:
+        webbrowser.open(f"file:///{os.path.abspath(path).replace(os.sep, '/')}")
+    except Exception as exc:                          # no browser on a server core box: the path is printed anyway
+        err.print(f"could not open the report: {exc}", highlight=False)
 
 
 def cmd_catalog(args, out: Console, err: Console) -> int:
@@ -185,8 +254,9 @@ def main(argv: list[str] | None = None) -> int:
     logging.getLogger("regipy").setLevel(logging.ERROR)
     ap = _parser()
     args = ap.parse_args(argv)
-    out = Console(highlight=False)
-    err = Console(stderr=True, soft_wrap=True)
+    plain = bool(getattr(args, "no_color", False))
+    out = Console(highlight=False, no_color=plain, color_system=None if plain else "auto")
+    err = Console(stderr=True, soft_wrap=True, no_color=plain, color_system=None if plain else "auto")
     if args.cmd is None:
         ap.print_help()
         return 0

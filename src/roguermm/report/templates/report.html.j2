@@ -34,6 +34,7 @@ th { color:var(--muted); font-weight:600; }
 .yes { color:var(--ok); font-weight:600; } .no { color:var(--bad); font-weight:600; } .unk { color:var(--warn); }
 .status-present { color:var(--ok); } .status-missing, .status-unreadable { color:var(--bad); } .status-empty { color:var(--warn); }
 .empty { color:var(--muted); font-style:italic; }
+table.ks th { width:110px; } table.ks ol { margin:0; padding-left:18px; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:12px 16px; margin:12px 0; }
 .card h3 { margin-top:0; }
 .matrix { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; }
@@ -58,13 +59,31 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
   <p class="tag">{{ r.tool.subtitle }}</p>
   <div class="meta">RogueRMM {{ r.tool.version }} · MITRE ATT&amp;CK {{ r.tool.attack_version }} · LOLRMM {{ r.tool.catalog.lolrmm_snapshot }}
     ({{ r.tool.catalog.lolrmm_tools }} tools) · generated {{ r.generated|t }} UTC · evidence <code>{{ r.evidence.root }}</code></div>
-  <nav><a href="#tools">RMM Tools</a><a href="#story">Activity</a><a href="#findings">Findings</a><a href="#attack">ATT&amp;CK Mapping</a>
-    <a href="#pivots">IOCs</a><a href="#playbook">Playbook</a><a href="#artifacts">Artifacts</a><a href="#timeline">Timeline</a><a href="#coverage">Coverage</a></nav>
+  <nav><a href="#summary">Summary</a><a href="#tools">RMM Tools</a><a href="#story">Activity</a><a href="#findings">Findings</a><a href="#attack">ATT&amp;CK Mapping</a>
+    <a href="#pivots">IOCs</a><a href="#playbook">Playbook</a><a href="#fleet">Fleet Hunts</a><a href="#artifacts">Artifacts</a><a href="#timeline">Timeline</a><a href="#coverage">Coverage</a></nav>
 </header>
 
 <section>
   <div class="verdict {{ r.verdict.status }}"><span class="label">{{ r.verdict.label }}</span> · <strong>{{ r.verdict.headline }}</strong><br>{{ r.verdict.detail }}</div>
 </section>
+
+{% set s = r.summary %}
+{% if s and s.counts.tools %}
+<section id="summary">
+  <h2>Key Summary</h2>
+  <table class="ks">
+    <tr><th>Counts</th><td>{{ s.counts.tools }} RMM tool(s); findings {{ s.counts.high }} high, {{ s.counts.medium }} medium, {{ s.counts.low }} low</td></tr>
+    <tr><th>Tools</th><td>{% for t in s.tools %}<div><strong>{{ t.name }}</strong> ({{ t.modes|join(', ') }}) &rarr; <span class="mono">{{ t.controller }}</span>
+      {% if t.allowed is none %}<span class="unk">allowed ?</span>{% elif t.allowed %}<span class="yes">allowed</span>{% else %}<span class="no">not allowed</span>{% endif %}</div>{% endfor %}</td></tr>
+    {% if s.top_findings %}<tr><th>Top risks</th><td>{% for f in s.top_findings %}<div><span class="sev {{ f.severity }}">{{ f.severity|upper }}</span> {{ f.id }} {{ f.title }}</div>{% endfor %}</td></tr>{% endif %}
+    {% if s.tactics %}<tr><th>ATT&amp;CK</th><td>{{ s.techniques }} technique(s): {{ s.tactics|join(', ') }}</td></tr>{% endif %}
+    {% if s.block %}<tr><th>Block</th><td class="mono">{{ s.block|join(', ') }}</td></tr>{% endif %}
+    {% if s.hunt %}<tr><th>Hunt for</th><td class="mono">{{ s.hunt|join('; ') }}</td></tr>{% endif %}
+    {% if s.next_steps %}<tr><th>Do first</th><td><ol>{% for st in s.next_steps %}<li>{{ st }}</li>{% endfor %}</ol></td></tr>{% endif %}
+    {% if s.gaps %}<tr><th>Gaps</th><td class="status-empty">{{ s.gaps|join(', ') }}</td></tr>{% endif %}
+  </table>
+</section>
+{% endif %}
 
 <section>
   <h2>Host</h2>
@@ -146,6 +165,19 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
   {% endif %}
   {% endfor %}
   {% if not r.playbook.preserve %}<p class="empty">None.</p>{% endif %}
+</section>
+
+<section id="fleet">
+  <h2>Fleet Hunts</h2>
+  {% if r.fleet_hunts %}
+  <p class="meta">Built from this host's evidence; RogueRMM does not run them. Paste into Microsoft Defender XDR / Sentinel (KQL) or Splunk (SPL) and adjust index and time range.</p>
+  {% for h in r.fleet_hunts %}
+  <div class="card"><h3>{{ h.title }}</h3><p>{{ h.why }}</p>
+    <p class="conf mono">{{ h['values']|join(', ') }}</p>
+    <div class="shell">KQL (Defender XDR / Sentinel)</div><pre>{{ h.kql }}</pre>
+    <div class="shell">SPL (Splunk)</div><pre>{{ h.spl }}</pre></div>
+  {% endfor %}
+  {% else %}<p class="empty">Nothing to hunt for: no RMM tool outside the allowlist.</p>{% endif %}
 </section>
 
 <section id="artifacts">

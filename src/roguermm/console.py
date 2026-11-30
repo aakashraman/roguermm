@@ -36,7 +36,44 @@ def _tbl(title: str) -> Table:
                  pad_edge=False, header_style="dim")
 
 
-def render(rep: dict, mode: str, files: dict, con: Console) -> None:
+SEV_RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
+
+
+def render_key_summary(rep: dict, con: Console) -> None:
+    """The last block on screen: what a responder needs first, without scrolling back."""
+    s = rep.get("summary")
+    if not s:
+        return
+    c = s["counts"]
+    con.print("\n[bold]Key Summary[/bold]")
+
+    def row(label, text, style=None):
+        con.print(f" {label:<11}", end="", style="dim", highlight=False)
+        con.print(text, style=style, highlight=False, markup=False)
+
+    row("Verdict", f"{s['verdict']}: {s['headline']}",
+        {"rogue": "bold red", "review": "bold yellow", "clean": "bold green"}.get(s["status"], "bold"))
+    row("Counts", f"{c['tools']} RMM tool(s); findings {c['high']} high, {c['medium']} medium, {c['low']} low")
+    for n, t in enumerate(s["tools"]):
+        allowed = "allowed ?" if t["allowed"] is None else ("allowed" if t["allowed"] else "NOT allowed")
+        row("Tools" if n == 0 else "", f"{t['name']} ({', '.join(t['modes'])}) -> {t['controller']} [{allowed}]")
+    for n, f in enumerate(s["top_findings"]):
+        row("Top risks" if n == 0 else "", f"{SEV_LABEL[f['severity']]:<5} {f['id']}  {f['title']}",
+            SEV_STYLE.get(f["severity"]))
+    if s["tactics"]:
+        row("ATT&CK", f"{s['techniques']} technique(s): {', '.join(s['tactics'])}")
+    if s["block"]:
+        row("Block", ", ".join(s["block"]), "bold")
+    if s["hunt"]:
+        row("Hunt for", "; ".join(s["hunt"]))
+    for n, st in enumerate(s["next_steps"], 1):
+        row("Do first" if n == 1 else "", f"{n}. {st}")
+    if s["gaps"]:
+        row("Gaps", ", ".join(s["gaps"]), "magenta")
+
+
+def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: bool = False,
+           min_severity: str = "info", max_findings: int = MAX_FINDINGS) -> None:
     h = rep["host"]
     con.print(f"\n[bold]RogueRMM[/bold] [dim]v{rep['tool']['version']} | ATT&CK {rep['tool']['attack_version']} | "
               f"LOLRMM {rep['tool']['catalog']['lolrmm_snapshot']} ({rep['tool']['catalog']['lolrmm_tools']} tools)[/dim]",
@@ -50,6 +87,10 @@ def render(rep: dict, mode: str, files: dict, con: Console) -> None:
     con.print(f" {v.get('label', '')} ", style=VERDICT_STYLE.get(v["status"], "bold"), end="")
     con.print(f"  {v['headline']}", highlight=False, markup=False)
     con.print(f"  {v['detail']}", style="dim", highlight=False, markup=False)
+    if summary_only:
+        render_key_summary(rep, con)
+        con.print("\nReport: " + "  ".join(files.values()), highlight=False)
+        return
 
     inst = rep["rmm_instances"]
     if inst:
@@ -72,20 +113,24 @@ def render(rep: dict, mode: str, files: dict, con: Console) -> None:
                     first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
                     con.print(f"  {_t(c['ts'])[5:16]}  > {first}", style="cyan", highlight=False, markup=False)
 
-    fs = rep["findings"]
+    every = rep["findings"]
+    fs = [f for f in every if SEV_RANK.get(f["severity"], 3) <= SEV_RANK.get(min_severity, 3)]
+    max_findings = max_findings or len(fs)
     if fs:
-        t = _tbl(f"\nFindings ({len(fs)})")
+        hidden = len(every) - len(fs)
+        t = _tbl(f"\nFindings ({len(fs)}" + (f" of {len(every)}, {min_severity} and above" if hidden else "") + ")")
         for c, kw in (("Sev", {}), ("ID", {}), ("Finding", {"ratio": 3}), ("Artifact", {"ratio": 4}),
                       ("ATT&CK", {})):
             t.add_column(c, overflow="fold", **kw)
-        for f in fs[:MAX_FINDINGS]:
+        for f in fs[:max_findings]:
             src = f["evidence"][0]["source"] if f["evidence"] else "-"
             more = f" (+{len(f['evidence']) - 1})" if len(f["evidence"]) > 1 else ""
             t.add_row(f"[{SEV_STYLE[f['severity']]}]{SEV_LABEL[f['severity']]}[/]", f["id"], f["title"],
                       src + more, ", ".join(x["id"] for x in f["techniques"]))
         con.print(t)
-        if len(fs) > MAX_FINDINGS:
-            con.print(f"  ... +{len(fs) - MAX_FINDINGS} more in report.html", style="dim")
+        if len(fs) > max_findings:
+            con.print(f"  ... +{len(fs) - max_findings} more in report.html (--max-findings 0 shows all)",
+                      style="dim")
 
     mapped = [(row["name"], [x["id"] for x in row["observed"]]) for row in rep["attack_matrix"] if row["observed"]]
     if mapped:
@@ -110,8 +155,9 @@ def render(rep: dict, mode: str, files: dict, con: Console) -> None:
                       highlight=False, markup=False)
 
     if rep["pivots"]:
-        shown = [p for p in rep["pivots"] if p["kind"] in ("instance id", "service name", "sha1", "ip", "email",
-                                                           "domain", "product")][:8]
+        shown = [p for p in rep["pivots"] if p["kind"] in ("relay", "server", "tenant", "account", "remote id",
+                                                           "instance id", "service name", "sha1", "ip", "email",
+                                                           "domain", "product")][:10]
         if shown:
             con.print("\n[bold]IOCs / Pivots[/bold]  " + " | ".join(f"{p['kind']} {p['value']}" for p in shown),
                       highlight=False)
@@ -136,4 +182,5 @@ def render(rep: dict, mode: str, files: dict, con: Console) -> None:
             con.print(f"  - {w}", highlight=False, markup=False)
         if len(rep["warnings"]) > 5:
             con.print(f"  ... {len(rep['warnings']) - 5} more in the report", style="dim")
+    render_key_summary(rep, con)
     con.print("\nReport: " + "  ".join(files.values()), highlight=False)

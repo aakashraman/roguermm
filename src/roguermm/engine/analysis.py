@@ -38,6 +38,10 @@ class Analysis:
     timeline: list[dict]
     allowlist_given: bool
     notes: list[str] = field(default_factory=list)
+    fleet: list[dict] = field(default_factory=list)
+
+
+from .fleet import build_fleet_hunts  # noqa: E402
 
 
 def analyze(ev: Evidence, allowlist: Allowlist | None = None) -> Analysis:
@@ -68,6 +72,7 @@ def analyze(ev: Evidence, allowlist: Allowlist | None = None) -> Analysis:
         matrix=build_matrix(instances, findings),
         timeline=build_timeline(instances, findings),
         allowlist_given=allowlist is not None,
+        fleet=build_fleet_hunts(instances),
     )
 
 

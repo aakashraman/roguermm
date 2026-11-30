@@ -130,8 +130,10 @@ def coverage(ev: Evidence) -> list[dict]:
     """One row per key log: present?, records, time span. Missing/empty logs are stated, never silently ignored."""
     by_channel = {}
     for inv in ev.logs:
-        if inv.channel:
-            by_channel.setdefault(inv.channel.lower(), inv)
+        if inv.channel:                  # several sources for one channel (.evtx and --ez-csv): the fuller one counts
+            cur = by_channel.get(inv.channel.lower())
+            if cur is None or inv.records > cur.records:
+                by_channel[inv.channel.lower()] = inv
     rows = []
     for channel, why in KEY_LOGS.items():
         inv = by_channel.get(channel.lower())
