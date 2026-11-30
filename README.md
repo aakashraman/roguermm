@@ -321,6 +321,7 @@ its dependencies from PyPI.
 
 Tests build fictional hosts (documentation-range IPs, `example.*` domains) with real registry hives and files. Design
 and hunt catalogue: [docs/DESIGN.md](docs/DESIGN.md). Knowledge-base format: [docs/KNOWLEDGE-BASE.md](docs/KNOWLEDGE-BASE.md).
+Lab validation of the parsers on real installs: [docs/LAB-VALIDATION.md](docs/LAB-VALIDATION.md).
 Changes: [CHANGELOG.md](CHANGELOG.md).
 
 ---

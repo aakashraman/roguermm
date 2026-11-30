@@ -1,0 +1,360 @@
+# Lab Validation Plan
+
+The 11 Full-depth parsers were built from vendor documentation, published DFIR research and fictional fixtures.
+This plan checks each one against **real artifacts from current versions** before v1.0.0.
+
+**Done means:**
+
+1. Every parser has been run on a real install, and each item below is marked as it really is.
+2. Every difference has become a code fix plus a regression test with **fictional** values (lab data never goes
+   into the repo).
+3. `docs/RMM-ARTIFACTS.md` moves the checked items from U (unverified) to Lab, with the version and date.
+4. The EZ tool path (`--ez-csv`) has been checked for PECmd and AmcacheParser, as it already was for EvtxECmd.
+
+Who does what: **you** run the VMs, accounts and installs (they are downloads and sign-ups). **Claude** reads the
+collected folders on the host, runs RogueRMM and the EZ tools, compares them with the raw artifacts, and writes the
+fixes and tests.
+
+---
+
+## Step 0: Decisions before starting
+
+| Decision | Recommendation | Why |
+|---|---|---|
+| Which VM | **A fresh throwaway Windows 10/11 VM**, not the FOR500 course VM | These agents hand remote control of the box to vendor servers. Course tools and evidence on the course VM would also add artifacts that are not from the round |
+| Operator side (the "attacker" end) | The vendor's **web console** where there is one, otherwise a **second throwaway VM** | Never install viewers or consoles on the host PC |
+| Accounts and trials | A lab-only e-mail address. Delete each trial when its round is done | Trials for ScreenConnect, Atera, Splashtop, NetSupport and LogMeIn; free tiers for AnyDesk, TeamViewer, RustDesk and Action1 |
+| Self-hosted servers (SimpleHelp, MeshCentral) | A small Linux VM on the lab network, or skip those two rounds | The Kali VM is dedicated to the EtherHiding tool |
+| Sysmon in the lab VM | Optional (it is a download) | Adds process trees and DNS (RR-H01 shells under an agent), but the parsers do not need it |
+| Network | Lab VM on NAT, so the agents can reach their clouds; no shared folders with the host while an agent is installed | Keep the host out of reach of the remote side |
+
+**Checkpoint 0:** VM, operator side and account choices made.
+
+---
+
+## Step 1: Prepare the lab VM (once)
+
+Run inside the lab VM, in an elevated PowerShell:
+
+```powershell
+Set-TimeZone -Id "Eastern Standard Time"
+```
+
+A non-UTC zone is deliberate: it shows whether a tool writes local time or UTC (AnyDesk and TeamViewer are open
+questions).
+
+```powershell
+auditpol /set /subcategory:"Process Creation" /success:enable
+```
+
+```powershell
+reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit" /v ProcessCreationIncludeCmdLine_Enabled /t REG_DWORD /d 1 /f
+```
+
+```powershell
+reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging" /v EnableScriptBlockLogging /t REG_DWORD /d 1 /f
+```
+
+```powershell
+wevtutil sl Security /ms:1073741824
+```
+
+Then copy `scripts\lab\collect_lab.ps1` from the repo into the VM, for example to `C:\lab-tools\`, and take a
+snapshot named **clean-baseline**.
+
+**Checkpoint 1:** snapshot `clean-baseline` exists; `auditpol /get /subcategory:"Process Creation"` says Success.
+
+---
+
+## Step 2: The routine for every round
+
+One tool per round, always starting from `clean-baseline`, so each collection holds one tool's artifacts only.
+
+1. Revert the VM to `clean-baseline`.
+2. Start a line in the **round journal** (template below) with the VM's UTC time:
+   `(Get-Date).ToUniversalTime()`.
+3. Install the tool the way an attacker would (the round says how).
+4. Do the round's actions, writing the UTC time of each one in the journal.
+5. Wait 2 minutes, so logs flush.
+6. Collect, from an elevated PowerShell in the VM:
+   `powershell -ExecutionPolicy Bypass -File C:\lab-tools\collect_lab.ps1 -Out C:\lab\round-<tool>`
+7. Copy `C:\lab\round-<tool>` to the host at `C:\lab\roguermm\round-<tool>` (outside OneDrive and the repo), then
+   revert the VM.
+8. Tell Claude the round is in. Claude runs the triage and the EZ tools, checks the "should show" list, answers
+   the "verify" questions from the raw files, and reports differences.
+
+Round journal template (keep it next to the collection on the host, `C:\lab\roguermm\round-<tool>\journal.md`):
+
+```text
+Tool / version:            AnyDesk 9.x (from the vendor site, <date>)
+Install mode:              service | portable
+Operator side:             second VM <name> / web console, operator account <lab account>
+Times (UTC)                Action
+2026-12-01 14:02           installed
+2026-12-01 14:05           set unattended password (GUI)
+2026-12-01 14:07-14:15     session from operator, ran whoami in cmd
+2026-12-01 14:10           sent lab-file.txt to the endpoint
+2026-12-01 14:12           pulled C:\lab-data\secret.txt from the endpoint
+Notes:
+```
+
+Use harmless lab files only (for example a text file named `lab-file.txt`), never real data.
+
+**Checkpoint for each round:** the journal is complete and the collection's `collection.txt` lists the registry,
+the logs and the vendor folders.
+
+---
+
+## Step 3: The rounds
+
+Ordered from least to most setup. Each round lists what to do, what RogueRMM should show, and the open questions
+the round answers.
+
+### Round 1: AnyDesk (free)
+
+**Do**
+1. Install AnyDesk as a service (the installer's "Install AnyDesk on this device").
+2. Set an unattended password in the GUI.
+3. Set it again from an elevated cmd: `echo <password> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password`.
+4. From the operator side, connect once accepting on screen, then once with the password.
+5. Send a file to the endpoint; pull one file from it.
+
+**RogueRMM should show**
+- AnyDesk (service), Full depth. Sessions with auth `User` and `Passwd` and the operator's AnyDesk ID.
+- RR-P05 high "unattended access configured from the command line". The password is shown nowhere, not even in
+  `report.json`.
+- RR-H05 for the file sent in and RR-H07 high for the file taken out.
+
+**Verify**
+- `file_transfer_trace.txt`: the real line format, and which word means "to the endpoint".
+- `connection_trace.txt` and `ad_svc.trace` times: UTC or local (Eastern)?
+
+### Round 2: TeamViewer (free, personal use)
+
+**Do**
+1. Install TeamViewer with unattended access, or the full install.
+2. Connect from the operator side, open a cmd and run `whoami`.
+3. Send a file in, pull a file out.
+
+**RogueRMM should show**
+- TeamViewer with ClientID. A session from the operator's ID with start and end times.
+- Transfers in both directions (RR-H05 / RR-H07).
+- The account e-mail, if signed in.
+
+**Verify**
+- `Connections_incoming.txt` times: UTC or local? Is the column order unchanged?
+- Log file phrases for transfers ("Download from", "Send file") in the current version.
+
+### Round 3: RustDesk (free)
+
+**Do**
+1. Install RustDesk as a service.
+2. In Settings > Network, set an ID server and a relay server. A lab IP is enough, even if nothing answers.
+3. Set a permanent password.
+4. Make one outgoing connection to another RustDesk ID (the operator VM).
+
+**RogueRMM should show**
+- RustDesk (service) with a self-hosted server (RR-C05, one finding for both ports).
+- RR-P05 "unattended access configured", with no password value anywhere.
+- An outgoing peer session.
+
+**Verify**
+- Config path in the service profile (`C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\`)
+  and the key names in `RustDesk2.toml` (`custom-rendezvous-server`, `relay-server`, `key`).
+- `RustDesk.toml` password field, `peers\*.toml` naming.
+- What the logs hold (`log\server\`): incoming connections, peer IDs, IPs. They are not parsed yet.
+
+### Round 4: Action1 (free tier)
+
+**Do**
+1. Install the agent from the Action1 console.
+2. Run a script from the console (for example `whoami; hostname`).
+3. Deploy a harmless package (for example 7-Zip).
+
+**RogueRMM should show**
+- Action1 (service) with the tenant (CustomerId).
+- RR-H02 with the script text from `C:\Windows\Action1\scripts\`.
+
+**Verify**
+- Where CustomerId really lives in the registry.
+- Whether scripts stay on disk after they run, and the file names.
+- The log folder and line format.
+
+### Round 5: ScreenConnect (cloud trial)
+
+**Do**
+1. Start a ScreenConnect cloud trial.
+2. Build an **Access** agent installer and install it on the VM.
+3. Connect from the web console, run `whoami` and `nltest /domain_trusts` from the command toolbox, send a file and
+   run it, then disconnect.
+4. If the build allows it, also hide the tray icon and connection banner in the instance settings, then reinstall.
+
+**RogueRMM should show**
+- ScreenConnect with instance ID and relay `instance-...-relay.screenconnect.com:443` (cloud), RR-C02.
+- The operator's sessions, command text (RR-H02 with T1033 / T1482), and the file pushed and run (RR-H05).
+- RR-S06 if the UI was hidden.
+
+**Verify**
+- Application event provider names, IDs and message text in the current version.
+- The run-script folder and names in `Windows\(System)Temp\ScreenConnect\<version>\`.
+- `app.config` hiding keys and `user.config` HostToAddressMap.
+
+### Round 6: Atera (trial)
+
+**Do**
+1. Install the agent from the Atera console.
+2. Run a command through the console's terminal or "run script" (for example `whoami`).
+3. Start a remote session: Atera pushes Splashtop or AnyDesk.
+
+**RogueRMM should show**
+- Atera with the tenant AccountId and e-mail (RR-C03 if the e-mail is free-mail).
+- RR-H02 with the console command, and the pushed Splashtop / AnyDesk with RR-P03 (possible daisy chain).
+
+**Verify**
+- `AteraSetupLog.txt` location and fields; AlphaAgent registry values.
+- The `AgentPackageRunCommandInteractive` log path and format.
+
+### Round 7: Splashtop (Business trial)
+
+**Do**
+1. Deploy the Streamer to the team.
+2. Connect from the Business app on the operator VM.
+3. Transfer a file each way, then end the session.
+
+**RogueRMM should show**
+- Splashtop with the team owner account, sessions (start and end) and transfers in both directions.
+
+**Verify**
+- Event channel names and IDs (200, 1000 / 1001, 1100 / 1101) in the current build.
+- `FTCLog.txt` columns; the ClientInfo registry values.
+
+### Round 8: NetSupport Manager (trial)
+
+**Do**
+1. Install the Client only, with the tray icon off and silent mode on in the Client configurator.
+2. Point it at a Gateway if the trial includes one (otherwise leave the gateway blank).
+3. Connect from the Control on the operator VM.
+
+**RogueRMM should show**
+- NetSupport Manager with the gateway as the server (if set), RR-S06 hidden client, and licence details from
+  `NSM.LIC`.
+
+**Verify**
+- `client32.ini` section and key names in the current version (`SysTray`, `ShowUIOnConnect`, `silent`, `[HTTP]`).
+- `NSM.LIC` fields; any client log worth parsing.
+
+### Round 9: LogMeIn (trial)
+
+**Do**
+1. Install the LogMeIn host.
+2. Connect from the operator VM's browser; fail one logon on purpose, then log on and start remote control.
+
+**RogueRMM should show**
+- LogMeIn with sessions (202 / 205), logons (102 / 105) and the failed logon (104) with the operator IP.
+
+**Verify**
+- Event IDs and message layout (IP and user position).
+- `LogMeInIgnition.log` account e-mail.
+
+### Round 10: SimpleHelp (self-hosted trial server)
+
+**Do**
+1. Install the SimpleHelp server on the Linux lab VM.
+2. Install the Remote Access agent on the Windows VM from that server.
+3. Connect and run a command.
+
+**RogueRMM should show**
+- SimpleHelp (service) reporting to the Linux VM's address (RR-C05).
+
+**Verify**
+- The service name in the current version, and the `serviceconfig.xml` path and `ConnectTo` format.
+- Any agent log with session lines.
+
+### Round 11: MeshCentral / MeshAgent (self-hosted)
+
+**Do**
+1. Install MeshCentral on the Linux lab VM.
+2. Install the agent normally, then collect.
+3. **Round 11b:** set an agent service-name customization to `WinUpdateSvc` in the MeshCentral config, reinstall
+   from `clean-baseline`, and collect again.
+
+**RogueRMM should show**
+- 11: MeshAgent with server `wss://<linux-vm>:<port>/agent.ashx` (RR-C05).
+- 11b: the renamed service tied to the instance, RR-S02 high (T1036.004). The playbook stops and deletes
+  `WinUpdateSvc` once.
+
+**Verify**
+- `.msh` key names and location (next to the agent exe?); the default service name ("Mesh Agent").
+- How a customized service name and exe name appear on disk.
+
+### Round 12: Daisy chain (optional)
+
+**Do**
+1. Install Action1 (or Atera) from `clean-baseline`.
+2. Use it to deploy the ScreenConnect Access MSI from round 5.
+
+**RogueRMM should show**
+- Both tools, RR-P03 "ScreenConnect appeared N min after Action1 (possible daisy chain)", and the Action1
+  deployment in RR-H02.
+
+---
+
+## Step 4: The EZ tool check (on the host, any round)
+
+Claude runs these on a copied round folder; they need no admin on copied files:
+
+```powershell
+& "C:\Users\aakas\Zimmermann Tools\PECmd.exe" -d C:\lab\roguermm\round-anydesk\C\Windows\Prefetch --csv C:\lab\roguermm\round-anydesk-ez
+```
+
+```powershell
+& "C:\Users\aakas\Zimmermann Tools\AmcacheParser.exe" -f C:\lab\roguermm\round-anydesk\C\Windows\appcompat\Programs\Amcache.hve --csv C:\lab\roguermm\round-anydesk-ez
+```
+
+```powershell
+& "C:\Users\aakas\Zimmermann Tools\EvtxeCmd\EvtxECmd.exe" -d C:\lab\roguermm\round-anydesk\C\Windows\System32\winevt\Logs --csv C:\lab\roguermm\round-anydesk-ez
+```
+
+Then a copy of the round without its logs, Prefetch and Amcache, run with `--ez-csv` on the CSVs, must give the
+same Key Summary as the full round.
+
+**Checkpoint 4:** the PECmd and AmcacheParser columns match what `artifacts/ezcsv.py` reads, and the two Key
+Summaries are identical.
+
+---
+
+## Step 5: After the lab
+
+1. Fill in the results table below.
+2. Each difference becomes a fix plus a regression test with fictional values. For example: "AnyDesk 9.x writes
+   local time" becomes a fixture with an Eastern-time trace and a test for the UTC conversion.
+3. Update `docs/RMM-ARTIFACTS.md` (U to Lab, with version and date), the KB entries' `status:` fields, and the
+   CHANGELOG.
+4. Delete the trials and the lab-only account data; keep the VM snapshots or delete the VMs.
+5. Then v1.0.0: release build, tag, GitHub release. Each step needs your OK.
+
+## Results
+
+| Round | Tool and version | Date | Should-show list | Open questions answered | Fixes |
+|---|---|---|---|---|---|
+| 1 | AnyDesk | | | | |
+| 2 | TeamViewer | | | | |
+| 3 | RustDesk | | | | |
+| 4 | Action1 | | | | |
+| 5 | ScreenConnect | | | | |
+| 6 | Atera | | | | |
+| 7 | Splashtop | | | | |
+| 8 | NetSupport Manager | | | | |
+| 9 | LogMeIn | | | | |
+| 10 | SimpleHelp | | | | |
+| 11 / 11b | MeshAgent | | | | |
+| 12 | Daisy chain | | | | |
+| EZ | PECmd / AmcacheParser | | | | |
+
+## Rules for lab data
+
+- Lab collections live on the host under `C:\lab\roguermm\`, outside OneDrive and the repo. They are never
+  committed, attached to issues or published.
+- A lab finding enters the repo only as a fictional fixture: documentation-range IPs, `example.*` names, made-up
+  IDs.
+- Placeholder executables in fixtures are plain text, never `MZ` headers (Defender quarantines them).

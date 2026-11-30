@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: lab validation plan
+
+- **`docs/LAB-VALIDATION.md`:** a step-by-step plan to check all 11 Full parsers against real installs on a
+  throwaway VM. It has 12 rounds (one tool per round, plus a daisy-chain round), each listing what to do, what
+  RogueRMM should show, and the open questions to answer. It also covers the EZ tool check for PECmd and
+  AmcacheParser, a results table, and the rules for lab data.
+- **`scripts/lab/collect_lab.ps1`:** collects what RogueRMM reads from the lab VM in KAPE layout:
+  - SYSTEM, SOFTWARE and NTUSER.DAT via reg save; Amcache.hve via esentutl /vss
+  - the key event logs plus every channel named after an RMM vendor
+  - Prefetch, Tasks, Temp, and only the RMM vendor folders
+  - `collection.txt`, which records what was copied and when (UTC)
+
 ## Unreleased: phase 5 part 2, standalone exe
 
 - **`scripts\build_release.ps1`** writes `dist\`. It runs the test suite, then builds:
