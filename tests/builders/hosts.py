@@ -56,6 +56,11 @@ def _system() -> Key:
         .dword("Start", 2).dword("Type", 0x20).sz("ObjectName", "NT AUTHORITY\\NetworkService")
     svc.key("disk", OS_INSTALL).sz("ImagePath", "System32\\drivers\\disk.sys", expand=True).dword("Start", 0) \
         .dword("Type", 1)
+    # ScreenConnect keeps running in Safe Mode with Networking; Windows' own entries sit next to it
+    cs.key(f"Control\\SafeBoot\\Network\\{SC_SERVICE}", SC_INSTALL).sz("", "Service")
+    cs.key("Control\\SafeBoot\\Network\\Dnscache", OS_INSTALL).sz("", "Service")
+    cs.key("Control\\SafeBoot\\Minimal\\disk", OS_INSTALL).sz("", "Driver")
+    cs.key("Control\\Lsa", OS_INSTALL).multi_sz("Authentication Packages", ["msv1_0"])
 
     bam = cs.key(f"Services\\bam\\State\\UserSettings\\{SID}", MSIEXEC_RUN)
     bam.dword("Version", 1).dword("SequenceNumber", 12)
@@ -84,6 +89,10 @@ def _software() -> Key:
         .sz("Publisher", "Igor Pavlov").sz("InstallLocation", "C:\\Program Files\\7-Zip\\")
     root.key("Microsoft\\Windows\\CurrentVersion\\Run", OS_INSTALL) \
         .sz("SecurityHealth", "%windir%\\system32\\SecurityHealthSystray.exe", expand=True)
+    cp = root.key("Microsoft\\Windows\\CurrentVersion\\Authentication\\Credential Providers")
+    cp.key("{60b78e88-ead8-445c-9cfd-0b87f74ea6cd}", OS_INSTALL).sz("", "PasswordProvider")
+    # ScreenConnect's credential provider CLSID under a misleading name (LOLRMM: renamed providers are suspicious)
+    cp.key("{6FF59A85-BC37-4CD4-C175-070CC4814204}", SC_INSTALL).sz("", "SC FeedbackTool Credential Provider")
     return root
 
 

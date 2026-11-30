@@ -80,10 +80,10 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
   <h2>RMM Tools ({{ r.rmm_instances|length }})</h2>
   {% if r.rmm_instances %}
   <table>
-    <tr><th>Tool</th><th>Mode</th><th>Authorized</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Users</th><th>Analysis depth</th></tr>
+    <tr><th>Tool</th><th>Mode</th><th>Controller</th><th>Authorized</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Users</th><th>Analysis depth</th></tr>
     {% for i in r.rmm_instances %}
     <tr><td><strong>{{ i.name }}</strong>{% if i.also_matches %}<br><span class="conf">also matches: {{ i.also_matches|join(', ') }}</span>{% endif %}</td>
-        <td>{{ i.modes|join(', ') }}</td>
+        <td>{{ i.modes|join(', ') }}</td><td class="mono">{{ i|controller }}</td>
         <td>{% if i.authorized is none %}<span class="unk">unknown</span>{% elif i.authorized %}<span class="yes">yes</span>{% else %}<span class="no">no</span>{% endif %}</td>
         <td>{{ i.first_seen|t }}</td><td>{{ i.last_seen|t }}</td><td>{{ i.users|join(', ')|dash }}</td><td>{{ i.depth }}</td></tr>
     {% endfor %}
@@ -153,6 +153,29 @@ footer { margin-top:48px; color:var(--muted); font-size:12px; }
   {% for i in r.rmm_instances %}
   <div class="card">
     <h3>{{ i.name }} <span class="conf">({{ i.category }}, {{ i.depth }} analysis{% if i.website %}, {{ i.website }}{% endif %})</span></h3>
+    {% if i.detail %}{% set d = i.detail %}
+    {% if d.controllers %}<h4>Controller</h4>
+    <table><tr><th>Kind</th><th>Value</th><th>Port</th><th>Hosting</th><th>Details</th><th>Source</th></tr>
+    {% for c in d.controllers %}<tr><td>{{ c.kind }}</td><td class="mono">{{ c.value }}</td><td>{{ c.port|dash }}</td><td>{{ c.hosting|dash }}</td>
+      <td>{% for k, v in c.extra.items() if k != 'also_in' %}{{ k|replace('_', ' ') }}: {{ v if v is string else v|join(', ') if v is iterable else v }}{% if not loop.last %}<br>{% endif %}{% endfor %}</td>
+      <td class="mono">{{ c.source|dash }}</td></tr>{% endfor %}</table>{% endif %}
+    {% if d.sessions %}<h4>Sessions</h4>
+    <table><tr><th>Start (UTC)</th><th>End (UTC)</th><th>Minutes</th><th>Operator</th><th>Source</th></tr>
+    {% for s in d.sessions %}<tr><td>{{ s.start|t }}</td><td>{{ s.end|t }}</td><td>{{ s.minutes|dash }}</td><td>{{ s.operator|dash }}</td><td class="mono">{{ s.source|dash }}</td></tr>{% endfor %}</table>{% endif %}
+    {% if d.commands %}<h4>Commands</h4>
+    <table><tr><th>Time (UTC)</th><th>Command</th><th>Source</th></tr>
+    {% for c in d.commands %}<tr><td>{{ c.ts|t }}</td><td>{% if c.text %}<pre>{{ c.text }}</pre>{% else %}command of length {{ c.length }} (text not logged){% endif %}</td><td class="mono">{{ c.source|dash }}</td></tr>{% endfor %}</table>{% endif %}
+    {% if d.transfers %}<h4>Files</h4>
+    <table><tr><th>Time (UTC)</th><th>Action</th><th>Files</th><th>Source</th></tr>
+    {% for x in d.transfers %}<tr><td>{{ x.ts|t }}</td><td>{{ x.action }}</td><td class="mono">{{ x.files|join(', ') }}</td><td class="mono">{{ x.source|dash }}</td></tr>{% endfor %}</table>{% endif %}
+    {% if d.settings or d.persistence %}<h4>Settings and Persistence</h4><ul>
+    {% for k, v in d.settings.items() %}<li><span class="mono">{{ k }}</span> = {{ v }}</li>{% endfor %}
+    {% for p in d.persistence %}<li>{{ p.what }} <span class="conf mono">{{ p.source }}</span></li>{% endfor %}
+    </ul>{% endif %}
+    {% if d.versions %}<p class="conf">Client version(s): {{ d.versions|join(', ') }}</p>{% endif %}
+    {% for n in d.notes %}<p class="conf">{{ n }}</p>{% endfor %}
+    <h4>All Artifacts</h4>
+    {% endif %}
     <table><tr><th>Time (UTC)</th><th>Kind</th><th>Artifact</th><th>Source</th></tr>
     {% for a in i.artifacts %}<tr><td>{{ a.ts|t }}</td><td>{{ a.kind }}{% if a.strength == 'weak' %} <span class="conf">(weak)</span>{% endif %}</td><td>{{ a.what }}</td><td class="mono">{{ a.source }}</td></tr>{% endfor %}
     </table>

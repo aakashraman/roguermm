@@ -18,9 +18,15 @@ and event logs. In one run it:
 
 It is read-only: RogueRMM never changes the host it analyses. Playbook commands are printed, never run.
 
-> **Status: phase 1, the generic engine.** Every LOLRMM tool gets detection, hunts, story, ATT&CK and playbook.
-> ScreenConnect has a curated entry. Dedicated parsers that read sessions, controllers and transfers from each
-> tool's own logs come next (phase 2 ScreenConnect; phase 3 AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop).
+> **Status: phase 2.** Every LOLRMM tool gets detection, hunts, story, ATT&CK and playbook. **ScreenConnect** has a
+> dedicated parser that reads:
+> - who controls it (relay, cloud or self-hosted)
+> - operator sessions
+> - the exact commands typed
+> - pushed files
+> - hidden UI and extra persistence
+>
+> Next: AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop (phase 3).
 > Design: [docs/DESIGN.md](docs/DESIGN.md). Artifact research: [docs/RMM-ARTIFACTS.md](docs/RMM-ARTIFACTS.md).
 
 ## What it looks at

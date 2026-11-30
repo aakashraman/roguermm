@@ -102,3 +102,30 @@ def hunt_file(path: str) -> dict:
     return pair("Invoke-Command -ComputerName (Get-Content hosts.txt) { Test-Path -LiteralPath "
                 f"{ps(path)} }}",
                 f'for /f %h in (hosts.txt) do @if exist "\\\\%h\\C$\\{rel}" echo %h')
+
+
+def block_host(host: str) -> dict:
+    """Host-level fallback when proxy/DNS blocking is not available: sinkhole the name in the hosts file."""
+    hosts = r"C:\Windows\System32\drivers\etc\hosts"
+    return pair(f"Add-Content -LiteralPath {ps(hosts)} -Value {ps('0.0.0.0 ' + host)}",
+                f'echo 0.0.0.0 {host}>> "{hosts}"')
+
+
+def block_ip(ip: str, rule: str) -> dict:
+    return pair(f"New-NetFirewallRule -DisplayName {ps(rule)} -Direction Outbound -RemoteAddress {ps(ip)} -Action Block",
+                f"netsh advfirewall firewall add rule name={cmd(rule)} dir=out remoteip={ip} action=block")
+
+
+def delete_key(hive_path: str) -> dict:
+    r"""hive_path like HKLM\SYSTEM\CurrentControlSet\Control\SafeBoot\Network\X"""
+    root, _, rest = hive_path.partition("\\")
+    return pair(f"Remove-Item -LiteralPath {ps(root + ':' + chr(92) + rest)} -Recurse",
+                f"reg delete {cmd(hive_path)} /f")
+
+
+def hunt_relay(host: str) -> dict:
+    """Services anywhere in the fleet whose command line points at this relay (ScreenConnect ImagePath h=)."""
+    return pair("Invoke-Command -ComputerName (Get-Content hosts.txt) { Get-CimInstance Win32_Service | "
+                f"Where-Object PathName -like {ps('*' + host + '*')} | Select-Object Name, PathName }}",
+                r'for /f %h in (hosts.txt) do @reg query "\\%h\HKLM\SYSTEM\CurrentControlSet\Services" /s /f '
+                f'"{host}" /d')

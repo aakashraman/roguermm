@@ -53,6 +53,7 @@ class RmmInstance:
     aliases: list[str] = field(default_factory=list)
     authorized: bool | None = None          # None = no allowlist given
     allow_reason: str | None = None
+    detail: object = None                   # parsers.ToolDetail when the tool has a dedicated parser
 
     @property
     def name(self) -> str:
@@ -351,8 +352,11 @@ def build_instances(hits: list[Hit], tools: tuple[ToolSpec, ...] | None = None) 
         loose: list[Hit] = []
         for h in th:
             (keyed.setdefault(h.instance_id.lower(), []) if h.instance_id else loose).append(h)
-        if keyed and len(keyed) == 1:
-            k = next(iter(keyed))
+        if keyed:
+            # hits without an instance ID (a lure installer, a Prefetch entry) belong to the best-evidenced instance;
+            # a second instance seen only in a stray event must not split them off into a third, unkeyed one
+            k = max(keyed, key=lambda x: (sum(h.strength == "strong" and h.kind != "vendor_event" for h in keyed[x]),
+                                          len(keyed[x])))
             keyed[k].extend(loose)
             loose = []
         for k, hs in keyed.items():
@@ -369,18 +373,29 @@ def _sources(i: RmmInstance) -> frozenset:
 def _fold_duplicates(instances: list[RmmInstance]) -> list[RmmInstance]:
     """LOLRMM lists some tools twice (NinjaRMM / NinjaOne...). An instance whose strong evidence is a subset of
     another's is the same software seen through a second catalog entry: keep the richer one, note the alias."""
+    # The most specific catalog entry claims the evidence first: curated (full) before LOLRMM, then the instance with
+    # the most evidence. A broader entry keeps only what nobody claimed (lab-found: LOLRMM's generic "ConnectWise"
+    # entry matches every ScreenConnect client and swallowed a second ScreenConnect instance).
     rank = {"full": 0, "standard": 1, "generic": 2}
-    order = sorted(instances, key=lambda i: (-len(_sources(i)), rank.get(i.tool.depth, 3), i.key))
+    order = sorted(instances, key=lambda i: (rank.get(i.tool.depth, 3), -len(_sources(i)), i.key))
     kept: list[RmmInstance] = []
+    owner: dict = {}                      # source -> kept instance that claimed it
     for inst in order:
         src = _sources(inst)
         if not src:
             continue                      # no strong evidence: never an instance, never an alias
-        host = next((k for k in kept if src <= _sources(k)), None)
-        if host is not None:
-            host.aliases.append(inst.tool.name)
+        taken = src & owner.keys()
+        if taken == src:                  # everything already explained by a more specific instance
+            host = owner[next(iter(sorted(taken)))]
+            if inst.tool.name not in host.aliases and inst.tool.id != host.tool.id:
+                host.aliases.append(inst.tool.name)
             continue
+        if taken:                         # keep only the evidence nobody more specific claimed
+            inst.hits = [h for h in inst.hits if (h.source.path, h.source.locator, h.kind) not in taken]
+            src = _sources(inst)
         kept.append(inst)
+        for s in src:
+            owner.setdefault(s, inst)
     return sorted(kept, key=lambda i: (i.first_seen is None, i.first_seen.isoformat() if i.first_seen else "", i.key))
 
 

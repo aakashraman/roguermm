@@ -87,7 +87,9 @@ def test_attack_matrix_observed_vs_capability(result):
     obs = {t["id"] for row in a.matrix for t in row["observed"]}
     cap = {t["id"] for row in a.matrix for t in row["capability"]}
     assert {"T1219.002", "T1543.003", "T1564", "T1036.003", "T1555.003", "T1056.002"} <= obs
-    assert not obs & cap and "T1059.003" in cap            # ScreenConnect can run commands: a "look for" hint
+    assert not obs & cap
+    assert "T1059.003" in obs                              # run.cmd proves it: no longer only a capability
+    assert "T1041" in cap                                  # ScreenConnect can pull files: a "look for" hint
 
 
 def test_log_miner_keeps_session_lines_and_ips(tmp_path):

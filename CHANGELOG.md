@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.3.0.dev0 (unreleased): phase 2, the ScreenConnect parser
+
+- Dedicated **ScreenConnect** parser (Full depth), client side:
+  - **Controller** from the service ImagePath, 7045 and system.config: relay host and port, cloud
+    (`instance-xxxxxx-relay.screenconnect.com`) vs self-hosted, Access vs Support, session GUID, server-key prefix,
+    Company and other custom properties. One controller per relay, merged across sources.
+  - **user.config:** the relay IP the client resolved (HostToAddressMap) and SendFilesDirectory.
+  - **app.config:** hidden tray icon, connection balloon and banner.
+  - **Command text** from the operator's run scripts (`Windows\(System)Temp\ScreenConnect\<ver>\*run.cmd / *.ps1`).
+  - **Application log:** operator sessions (Connected / Disconnected, with duration), commands (length) and file
+    transfers (Run / RunElevated / Transfer). Matched on the provider prefix and the message text; events from
+    other instances are kept apart.
+  - **Extra persistence:** SafeBoot\Network service key, LSA package, and credential provider (renamed providers
+    flagged).
+- **New hunts:**
+  - RR-C02 cloud-hosted controller
+  - RR-C04 several controllers of one product
+  - RR-C05 self-hosted relay on an odd port or bare IP (T1571)
+  - RR-C06 Company property oddities
+  - RR-S06 hidden client UI (T1564.003)
+  - RR-S07 extra persistence (T1688, T1547.002, T1556)
+  - RR-H02 operator commands, with discovery mapped (T1033, T1087, T1069, T1482, T1016, T1057...)
+  - RR-H05 pushed and executed files
+  - RR-H06 operator sessions
+- **Allowlist `controllers:`:** your MSP's ScreenConnect relay is trusted; the same product run by someone else is
+  RR-C01.
+- **Story, pivots and playbook use the details:**
+  - controller line and operator sessions
+  - the exact commands typed
+  - relay / IP / server-key / company / operator / version pivots
+  - containment: hosts-file sinkhole and firewall block by relay IP
+  - eradication: SafeBoot and credential-provider key removal
+  - fleet hunt for services pointing at the relay
+  - preserving the run-script folder
+- **Report and terminal:** a Controller column, plus Controller / Sessions / Commands / Files / Settings sections
+  per tool. The terminal shows the operator's commands under the tools table.
+- **Detection fixes:**
+  - Hits without an instance ID join the best-evidenced instance.
+  - The most specific catalog entry claims evidence first. LOLRMM's generic "ConnectWise" entry had swallowed a
+    second ScreenConnect instance.
+  - Generic log mining is skipped for tools with a dedicated parser.
+
 ## 0.2.0.dev0 (unreleased): phase 1, the generic engine
 
 - **Catalog:** the LOLRMM snapshot (358 tools, Apache-2.0, `scripts/update_catalog.py`) is merged with the

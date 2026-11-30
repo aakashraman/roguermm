@@ -14,5 +14,6 @@ tools:
   - id: teamviewer
   - id: screenconnect
     instances: [0123456789abcdef]      # replace with your own instance ID
+    controllers: [support.mymsp.example]   # your relay host (the h= value); any other relay is not yours
   # - id: atera
   # - id: anydesk

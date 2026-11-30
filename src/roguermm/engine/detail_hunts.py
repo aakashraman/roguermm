@@ -1,0 +1,150 @@
+"""Hunts over what dedicated parsers extract (ToolDetail): controller, sessions, commands, transfers, settings,
+extra persistence. Generic across tools: any parser that fills a ToolDetail gets these.
+
+IDs: C02 cloud-hosted controller, C04 several controllers, C05 self-hosted on an odd port or bare IP,
+C06 custom-property oddities, S06 hidden client UI, S07 extra persistence, H02 operator commands,
+H05 operator-pushed files, H06 operator sessions.
+"""
+
+from __future__ import annotations
+
+import re
+
+from .hunts import Finding
+
+# what operators type -> ATT&CK (first match per pattern; all validated against the pinned ATT&CK in tests)
+COMMAND_TECHNIQUES = [
+    (r"\bwhoami\b|\bquser\b|query user", "T1033"),
+    (r"net(\.exe)?\s+(user|group)\b.*?/domain|get-aduser|dsquery", "T1087.002"),
+    (r"net(\.exe)?\s+user\b(?!.*?/domain)", "T1087.001"),
+    (r"net(\.exe)?\s+localgroup", "T1069.001"),
+    (r"net(\.exe)?\s+group\b|get-adgroup", "T1069.002"),
+    (r"nltest\b.*?(domain_trusts|dclist)|get-adtrust", "T1482"),
+    (r"\bipconfig\b|\barp\s+-a\b|\broute\s+print\b|get-netipconfiguration", "T1016"),
+    (r"\bsysteminfo\b|get-computerinfo|\bhostname\b", "T1082"),
+    (r"net(\.exe)?\s+view\b|\bping\b.*\s-n\s|test-netconnection|get-adcomputer", "T1018"),
+    (r"net(\.exe)?\s+share\b", "T1135"),
+    (r"\btasklist\b|get-process\b", "T1057"),
+    (r"vssadmin.*delete|wbadmin.*delete|bcdedit.*recoveryenabled", "T1490"),
+    (r"wevtutil\s+cl\b|clear-eventlog", "T1685.005"),
+    (r"\breg(\.exe)?\s+query\b", "T1012"),
+    (r"\bdir\b\s|get-childitem", "T1083"),
+]
+SUSPICIOUS_PROPERTY = re.compile(r"exploit|crypto|hack|pwn|test|victim|target|bot|^x+$|^\W*$", re.I)
+
+
+def command_techniques(text: str) -> list[str]:
+    out = []
+    for rx, tid in COMMAND_TECHNIQUES:
+        if tid not in out and re.search(rx, text or "", re.I):
+            out.append(tid)
+    return out
+
+
+def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
+    out: list[Finding] = []
+    by_tool: dict[str, set[str]] = {}
+    for inst in instances:
+        d = inst.detail
+        if d is None:
+            continue
+        relays = [c for c in d.controllers if c.kind == "relay"]
+        for c in relays:
+            by_tool.setdefault(inst.tool.id, set()).add(f"{c.value}:{c.port or ''}")
+        trusted = inst.authorized is True
+        # ---------------------------------------------------------------- controller
+        for c in relays:
+            ev = [(f"{inst.tool.name} relay {c.value}:{c.port} ({c.hosting}, {c.extra.get('session_type')})", c.source)]
+            if c.hosting == "cloud" and not trusted:
+                out.append(Finding(
+                    "RR-C02", f"{inst.name} is controlled by cloud instance {c.value}", "medium", "confirmed",
+                    ["T1219.002"],
+                    "Vendor-hosted instance (cloud or free trial), the setup used for most rogue ScreenConnect clients. "
+                    "Confirm the relay belongs to your MSP (add it to the allowlist under controllers).",
+                    None, [inst.key], ev))
+            if c.hosting == "self-hosted" and not trusted and (c.extra.get("bare_ip") or (c.port and c.port not in (443, 80))):
+                out.append(Finding(
+                    "RR-C05", f"{inst.name} reports to a self-hosted server {c.value}:{c.port}", "medium", "confirmed",
+                    ["T1219.002"] + (["T1571"] if c.port and c.port not in (443, 80) else []),
+                    "Self-hosted relay" + (" on a bare IP address" if c.extra.get("bare_ip") else "")
+                    + (f" on port {c.port} (ScreenConnect's self-hosted default 8041)" if c.port == 8041 else "")
+                    + ": cracked self-hosted servers are common in RMM abuse.", None, [inst.key], ev))
+            company = c.extra.get("company")
+            props = c.extra.get("custom_properties") or []
+            if c.extra.get("session_type") == "Access" and not company and not trusted:
+                out.append(Finding("RR-C06", f"{inst.name} has no Company property", "low", "possible", ["T1219.002"],
+                                   "MSP deployments normally tag clients with the customer's company; a blank one is "
+                                   "typical of a one-off attacker install.", None, [inst.key], ev))
+            odd = [p for p in props if SUSPICIOUS_PROPERTY.search(p)]
+            if odd:
+                out.append(Finding("RR-C06", f"{inst.name} custom properties look suspicious: {', '.join(odd)}",
+                                   "medium", "likely", ["T1219.002"],
+                                   "Custom properties are set by whoever built the installer.", None, [inst.key], ev))
+        # ---------------------------------------------------------------- stealth / persistence
+        hidden = {k: v for k, v in d.settings.items() if k.endswith(("Icon", "OnConnect", "Banner")) and v == "false"}
+        if hidden:
+            out.append(Finding("RR-S06", f"{inst.name} client UI is hidden from the user", "medium", "confirmed",
+                               ["T1564.003"], "Tray icon / connection balloon / 'under control' banner turned off: the "
+                               "user does not see that someone is connected. MSPs sometimes do this too.",
+                               None, [inst.key], [(f"{k} = false", None) for k in sorted(hidden)]))
+        for what, src in d.persistence:
+            if what.startswith("SafeBoot"):
+                fid, sev, techs = "RR-S07", "medium", ["T1688", "T1112"]
+            elif what.startswith("LSA"):
+                fid, sev, techs = "RR-S07", "high", ["T1547.002"]
+            else:
+                fid, sev, techs = "RR-S07", "high" if "renamed" in what else "medium", ["T1556"]
+            out.append(Finding(fid, f"{inst.name}: {what.split(':')[0]}", sev, "confirmed", techs,
+                               what, None, [inst.key], [(what, src)]))
+        # ---------------------------------------------------------------- hands-on
+        with_text = [c for c in d.commands if c.text]
+        if with_text:
+            techs = []
+            for c in with_text:
+                for t in command_techniques(c.text):
+                    if t not in techs:
+                        techs.append(t)
+            shells = ["T1059.001" if (c.source and str(c.source.path).lower().endswith(".ps1")) else "T1059.003"
+                      for c in with_text]
+            out.append(Finding("RR-H02", f"Operator ran {len(with_text)} command script(s) through {inst.tool.name}",
+                               "high", "confirmed", sorted(set(shells)) + techs,
+                               "The scripts the RMM wrote to disk hold the exact commands typed by the remote operator."
+                               + (" They include discovery or impact commands." if techs else ""),
+                               with_text[0].ts, [inst.key],
+                               [(f"{(c.text or '')[:160]}", c.source) for c in with_text[:6]]))
+        only_len = [c for c in d.commands if not c.text]
+        if only_len:
+            out.append(Finding("RR-H02", f"{len(only_len)} command(s) executed through {inst.tool.name} "
+                               "(content not logged)", "high", "confirmed", ["T1059"],
+                               "The event log records only the command length; look for the matching run scripts "
+                               "and 4688 / PowerShell events at the same times.", only_len[0].ts, [inst.key],
+                               [(f"command of length {c.length}", c.source) for c in only_len[:6]]))
+        ran = [t for t in d.transfers if t.action.lower().startswith("run")]
+        if ran:
+            out.append(Finding("RR-H05", f"Operator pushed and ran {len(ran)} file(s) through {inst.tool.name}",
+                               "high", "confirmed", ["T1105", "T1204.002"],
+                               "Files sent with the Run / RunElevated action are executed on the endpoint at once.",
+                               ran[0].ts, [inst.key], [(f"{t.action}: {', '.join(t.files)[:160]}", t.source)
+                                                       for t in ran[:6]]))
+        pushed = [t for t in d.transfers if not t.action.lower().startswith("run")]
+        if pushed:
+            out.append(Finding("RR-H05", f"{len(pushed)} file(s) pushed to the endpoint through {inst.tool.name}",
+                               "medium", "confirmed", ["T1105"],
+                               "Files the operator transferred or dropped in the tool's working folders.",
+                               pushed[0].ts, [inst.key], [(f"{t.action}: {', '.join(t.files)[:160]}", t.source)
+                                                          for t in pushed[:6]]))
+        if d.sessions:
+            ops = sorted({s.operator for s in d.sessions if s.operator})
+            out.append(Finding("RR-H06", f"{len(d.sessions)} remote session(s) on {inst.name}"
+                               + (f" by {', '.join(ops)}" if ops else ""), "medium", "confirmed", ["T1219.002"],
+                               "Operator connections recorded by the client.", d.sessions[0].start or d.sessions[0].end,
+                               [inst.key], [(f"{s.operator}: {s.start} -> {s.end}", s.source) for s in d.sessions[:6]]))
+    for tool, relays in by_tool.items():
+        if len(relays) > 1:
+            keys = [i.key for i in instances if i.tool.id == tool]
+            name = next(i.tool.name for i in instances if i.tool.id == tool)
+            out.append(Finding("RR-C04", f"{len(relays)} different {name} controllers on one host", "high", "confirmed",
+                               ["T1219.002"], "Several servers control the same product here: e.g. an MSP's instance "
+                               "and an attacker's, or a backup instance for re-entry.", None, keys,
+                               [(r, None) for r in sorted(relays)]))
+    return out

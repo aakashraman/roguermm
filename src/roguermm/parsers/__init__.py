@@ -1,0 +1,74 @@
+"""Dedicated tool parsers (the "Full" analysis depth). Each reads one tool's own artifacts and returns a ToolDetail:
+who controls it, sessions, commands, transfers, settings and extra persistence.
+
+    PARSERS = {tool id: function(evidence, instance) -> ToolDetail}
+
+Tools without a parser still get the generic engine (detection, hunts, story, ATT&CK, playbook, log miner).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from ..model import SourceRef
+
+
+@dataclass
+class Controller:
+    kind: str                       # relay | server | tenant | account | remote-id
+    value: str
+    port: int | None = None
+    hosting: str | None = None      # cloud | self-hosted | None
+    extra: dict = field(default_factory=dict)
+    source: SourceRef | None = None
+
+
+@dataclass
+class Session:
+    start: datetime | None
+    end: datetime | None
+    operator: str | None
+    remote: str | None = None       # remote ID / IP when the tool logs it
+    source: SourceRef | None = None
+
+    @property
+    def minutes(self) -> int | None:
+        if self.start and self.end:
+            return max(0, int((self.end - self.start).total_seconds() // 60))
+        return None
+
+
+@dataclass
+class Command:
+    ts: datetime | None
+    text: str | None                # None when only the length was logged
+    via: str                        # e.g. "run script", "event 200"
+    length: int | None = None
+    source: SourceRef | None = None
+
+
+@dataclass
+class Transfer:
+    ts: datetime | None
+    action: str                     # Transfer, Run, RunElevated, pushed file...
+    files: list[str]
+    direction: str                  # to_endpoint | from_endpoint | unknown
+    source: SourceRef | None = None
+
+
+@dataclass
+class ToolDetail:
+    controllers: list[Controller] = field(default_factory=list)
+    sessions: list[Session] = field(default_factory=list)
+    commands: list[Command] = field(default_factory=list)
+    transfers: list[Transfer] = field(default_factory=list)
+    settings: dict[str, str] = field(default_factory=dict)        # notable config values
+    persistence: list[tuple[str, SourceRef]] = field(default_factory=list)   # extra persistence spots
+    versions: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+
+def parsers() -> dict:
+    from . import screenconnect
+    return {"screenconnect": screenconnect.parse}

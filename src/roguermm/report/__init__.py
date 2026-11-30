@@ -40,7 +40,43 @@ def _instance(i, mined) -> dict:
                   "lines": [{"line": n, "text": t} for n, t in m.lines], "ips": m.ips, "emails": m.emails,
                   "error": m.error} for m in mined.get(i.key, [])],
         "references": i.tool.references,
+        "detail": _detail(i.detail),
     }
+
+
+def _src(s) -> str | None:
+    return str(s) if s else None
+
+
+def _detail(d) -> dict | None:
+    """What a dedicated parser extracted: controller, sessions, commands, transfers, settings, persistence."""
+    if d is None:
+        return None
+    return {
+        "controllers": [{"kind": c.kind, "value": c.value, "port": c.port, "hosting": c.hosting,
+                         "extra": {k: v for k, v in c.extra.items() if v not in (None, "", [], False)},
+                         "source": _src(c.source)} for c in d.controllers],
+        "sessions": [{"start": iso(s.start), "end": iso(s.end), "minutes": s.minutes, "operator": s.operator,
+                      "remote": s.remote, "source": _src(s.source)} for s in d.sessions],
+        "commands": [{"ts": iso(c.ts), "text": c.text, "length": c.length, "via": c.via, "source": _src(c.source)}
+                     for c in d.commands],
+        "transfers": [{"ts": iso(t.ts), "action": t.action, "files": t.files, "direction": t.direction,
+                       "source": _src(t.source)} for t in d.transfers],
+        "settings": d.settings,
+        "persistence": [{"what": w, "source": _src(s)} for w, s in d.persistence],
+        "versions": d.versions, "notes": d.notes,
+    }
+
+
+def controller_label(inst: dict) -> str:
+    """'instance-k2m9p1-relay.screenconnect.com:443 (cloud)' for the tools table; '-' when unknown."""
+    d = inst.get("detail") or {}
+    relays = [c for c in d.get("controllers", []) if c["kind"] not in ("relay-ip",)]
+    if not relays:
+        return "-"
+    c = relays[0]
+    more = f" +{len(relays) - 1}" if len(relays) > 1 else ""
+    return f"{c['value']}{':' + str(c['port']) if c['port'] else ''} ({c['hosting'] or '?'}){more}"
 
 
 def _finding(f) -> dict:
@@ -100,6 +136,7 @@ def _env() -> Environment:
     env = Environment(autoescape=select_autoescape(["html", "j2"]), trim_blocks=True, lstrip_blocks=True)
     env.filters["dash"] = lambda v: "-" if v in (None, "", []) else v
     env.filters["t"] = lambda v: (v or "-").replace("T", " ").replace("Z", "")
+    env.filters["controller"] = controller_label
     return env
 
 
@@ -131,9 +168,11 @@ def render_markdown(report: dict) -> str:
         lines.append(f"| {label} | {_md_escape(h.get(key))} |")
     lines += ["", "## RMM Tools", ""]
     if r["rmm_instances"]:
-        lines += ["| Tool | Mode | Authorization | First seen (UTC) | Last seen (UTC) | Users |", "|---|---|---|---|---|---|"]
+        lines += ["| Tool | Mode | Controller | Authorization | First seen (UTC) | Last seen (UTC) | Users |",
+                  "|---|---|---|---|---|---|---|"]
         for i in r["rmm_instances"]:
-            lines.append(f"| {_md_escape(i['name'])} | {', '.join(i['modes'])} | {_md_escape(i['authorization'])} | "
+            lines.append(f"| {_md_escape(i['name'])} | {', '.join(i['modes'])} | {_md_escape(controller_label(i))} | "
+                         f"{_md_escape(i['authorization'])} | "
                          f"{i['first_seen'] or '-'} | {i['last_seen'] or '-'} | {', '.join(i['users']) or '-'} |")
     else:
         lines.append("_None found._")

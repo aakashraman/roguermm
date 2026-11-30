@@ -95,20 +95,16 @@ capabilities:            # what the tool can do -> ATT&CK; drives the report's "
     look_for: [app.config flags, ScreenConnect.WindowsBackstageShell.exe]
 
 remediation:
+  # Only ScreenConnect knowledge the engine cannot derive itself. Folders, services, uninstall strings, relay
+  # blocks, SafeBoot / credential-provider keys and fleet hunts come from the evidence with exact commands.
   preserve:
-    - 'Copy C:\Program Files (x86)\ScreenConnect Client (<id>)\ (system.config, app.config) and every user.config'
-    - 'Copy C:\Windows\Temp\ScreenConnect\ and C:\Windows\SystemTemp\ScreenConnect\ (run.cmd / run.ps1 hold the commands)'
-    - 'Export Application.evtx and System.evtx; save the SYSTEM hive with its .LOG1/.LOG2'
+    - 'Also copy C:\Windows\SystemTemp\ScreenConnect\ and every user''s Documents\ConnectWiseControl\ (some clients write their run scripts to SystemTemp)'
+    - 'Export Application.evtx before anything else: the client''s session, command and transfer events live there'
   contain:
-    # generic steps (isolation, per-binary firewall rule) come from the engine; only ScreenConnect-specific ones here
-    - 'Block the relay host from the service ImagePath (h= value) at the proxy / DNS; cloud relays are instance-<6 chars>-relay.screenconnect.com'
     - 'If the instance is yours: end the session and remove the machine from the ScreenConnect console'
+    - 'If it is not: report the relay to ConnectWise (abuse of cloud instances) and keep the host isolated until it is gone'
   eradicate:
-    - 'Stop and delete service <service name>; remove its SafeBoot\Network key'
-    - 'Uninstall ScreenConnect Client (<id>) (MSI product) and delete the install folder and user.config folders'
-    - 'Delete everything the operator pushed (ConnectWiseControl\Files, Temp\ScreenConnect)'
-    - 'Hunt the fleet for instance ID <id> (service "ScreenConnect Client (<id>)") and its relay host; remove every other RMM the same actor installed'
+    - 'Delete everything the operator pushed (Documents\ConnectWiseControl\Files, Temp\ScreenConnect) after preserving it'
+    - 'Remove every other RMM the same actor installed (backup access is the norm)'
   recover:
-    - 'Reset credentials of every account logged on during sessions; browser-saved passwords if a password viewer ran'
-    - 'Allowlist approved RMMs (by relay / instance) and block the rest with application control'
-    - 'Alert on new ScreenConnect Client services whose relay is not approved'
+    - 'Allowlist your own ScreenConnect instance (instances / controllers in the allowlist) and alert on any other ScreenConnect Client service'

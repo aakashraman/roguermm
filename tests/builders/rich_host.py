@@ -26,13 +26,34 @@ PF_TIMES = [utc("2026-03-04T14:02:30Z"), utc("2026-03-04T16:10:05Z"), utc("2026-
 WBPV_SHA1 = "1111111111111111111111111111111111111111"
 RENAMED_SHA1 = "2222222222222222222222222222222222222222"
 RELAY_IP = "203.0.113.77"
+SC_RELAY_IP = "198.51.100.23"           # ScreenConnect relay address cached in user.config (RFC 5737)
 
 FILES = {   # path under the system root -> (modified time, content)
     f"Program Files (x86)\\ScreenConnect Client ({SC_ID})\\ScreenConnect.ClientService.exe":
         ("2026-03-04T14:02:09Z", b"MZ fictional"),
     f"Program Files (x86)\\ScreenConnect Client ({SC_ID})\\system.config":
-        ("2026-03-04T14:02:10Z", b"<configuration><ClientLaunchParametersConstraint>?h=instance-k2m9p1-relay."
-                                 b"screenconnect.com&amp;p=443</ClientLaunchParametersConstraint></configuration>"),
+        ("2026-03-04T14:02:10Z", b'<configuration><ScreenConnect.SystemSettings><setting name="ClientLaunchParameters'
+                                 b'Constraint" serializeAs="String"><value>?h=instance-k2m9p1-relay.screenconnect.com'
+                                 b'&amp;p=443&amp;k=BgIAAACkAABSU0Ex</value></setting></ScreenConnect.SystemSettings>'
+                                 b'</configuration>'),
+    f"Program Files (x86)\\ScreenConnect Client ({SC_ID})\\app.config":
+        ("2026-03-04T14:02:10Z", b'<configuration><ScreenConnect.ApplicationSettings>'
+                                 b'<setting name="AccessShowSystemTrayIcon" serializeAs="String"><value>false</value>'
+                                 b'</setting><setting name="AccessShowBalloonOnConnect" serializeAs="String"><value>'
+                                 b'false</value></setting><setting name="AccessShowUnderControlBanner" serializeAs='
+                                 b'"String"><value>true</value></setting></ScreenConnect.ApplicationSettings>'
+                                 b'</configuration>'),
+    f"ProgramData\\ScreenConnect Client ({SC_ID})\\user.config":
+        ("2026-03-04T14:53:00Z", b'<configuration><userSettings><ScreenConnect.UserInterfaceSettings>'
+                                 b'<setting name="HostToAddressMap" serializeAs="String"><value>instance-k2m9p1-relay.'
+                                 b'screenconnect.com=' + SC_RELAY_IP.encode() + b'-638765442000000000</value></setting>'
+                                 b'<setting name="SendFilesDirectory" serializeAs="String"><value>C:\\Users\\j.rivera'
+                                 b'\\Documents\\Finance</value></setting></ScreenConnect.UserInterfaceSettings>'
+                                 b'</userSettings></configuration>'),
+    "Windows\\Temp\\ScreenConnect\\25.2.4.9229\\0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4drun.cmd":
+        ("2026-03-04T14:06:12Z", b'whoami /all\r\nnet group "domain admins" /domain\r\nnltest /domain_trusts\r\n'),
+    "Windows\\Temp\\ScreenConnect\\25.2.4.9229\\5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8brun.ps1":
+        ("2026-03-04T14:09:40Z", b"Get-Process | Sort-Object CPU -Descending | Select-Object -First 20\r\n"),
     "ProgramData\\AnyDesk\\connection_trace.txt":
         ("2026-03-04T14:31:05Z", b"Incoming    2026-03-04, 14:31    Passwd    547911884    547911884\r\n"),
     "ProgramData\\AnyDesk\\ad_svc.trace":

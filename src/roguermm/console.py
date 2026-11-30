@@ -10,6 +10,8 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
+from .report import controller_label
+
 MAX_FINDINGS = 15
 VERDICT_STYLE = {"rogue": "bold white on red", "review": "bold black on yellow", "clean": "bold white on green",
                  "not-analysed": "bold"}
@@ -52,14 +54,23 @@ def render(rep: dict, mode: str, files: dict, con: Console) -> None:
     inst = rep["rmm_instances"]
     if inst:
         t = _tbl(f"\nRMM Tools ({len(inst)})")
-        for c in ("Tool", "Mode", "Allowed", "First seen (UTC)", "Last seen (UTC)", "Users", "Depth"):
+        for c in ("Tool", "Mode", "Controller", "Allowed", "First seen (UTC)", "Last seen (UTC)", "Users", "Depth"):
             t.add_column(c, overflow="fold")
         for i in inst:
             allowed = "?" if i["authorized"] is None else ("yes" if i["authorized"] else "[bold red]NO[/]")
             name = i["name"] + (f" [dim](= {', '.join(i['also_matches'])})[/]" if i["also_matches"] else "")
-            t.add_row(name, ", ".join(i["modes"]), allowed, _t(i["first_seen"]), _t(i["last_seen"]),
-                      ", ".join(i["users"]) or "-", i["depth"])
+            t.add_row(name, ", ".join(i["modes"]), controller_label(i), allowed, _t(i["first_seen"]),
+                      _t(i["last_seen"]), ", ".join(i["users"]) or "-", i["depth"])
         con.print(t)
+        for i in inst:
+            d = i.get("detail") or {}
+            cmds = [c for c in d.get("commands", []) if c.get("text")]
+            if cmds or d.get("sessions"):
+                con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands "
+                          f"{len(d.get('commands', []))}, files {len(d.get('transfers', []))}", highlight=False)
+                for c in cmds[:4]:
+                    first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
+                    con.print(f"  {_t(c['ts'])[5:16]}  > {first}", style="cyan", highlight=False, markup=False)
 
     fs = rep["findings"]
     if fs:

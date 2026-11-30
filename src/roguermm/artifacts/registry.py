@@ -161,6 +161,10 @@ def parse_software(path: str, ev: Evidence, rel: str) -> int:
         n += _uninstall(hive, "\\" + base, scope, ev, rel)
     for base, scope in RUN_VIEWS:
         n += _run_keys(hive, "\\" + base, scope, ev, rel)
+    cp = "\\Microsoft\\Windows\\CurrentVersion\\Authentication\\Credential Providers"
+    for sk in subkeys(hive, cp):
+        name = clean_reg_string(values(sk).get("(default)"))
+        ev.credential_providers.append((sk.name, name or "", SourceRef(rel, f"{cp.strip(chr(92))}\\{sk.name}")))
     return n
 
 
@@ -220,7 +224,23 @@ def parse_system(path: str, ev: Evidence, rel: str) -> int:
     h.timezone_key = clean_reg_string(tz.get("TimeZoneKeyName")) or clean_reg_string(tz.get("StandardName"))
     n = _services(hive, cs, ev, rel)
     n += _bam(hive, cs, ev, rel)
+    # Services allowed in Safe Mode: an RMM listed under Network keeps working in Safe Mode with Networking
+    # (ScreenConnect's client adds itself there; ransomware operators reboot into Safe Mode to dodge EDR).
+    for mode in ("Minimal", "Network"):
+        for sk in subkeys(hive, f"\\{cs}\\Control\\SafeBoot\\{mode}"):
+            ev.safeboot.append((mode, sk.name, SourceRef(rel, f"{cs}\\Control\\SafeBoot\\{mode}\\{sk.name}")))
+    lsa = values(key(hive, f"\\{cs}\\Control\\Lsa"))
+    for name in ("Authentication Packages", "Notification Packages", "Security Packages"):
+        for pkg in _multi(ci_get(lsa, name)):
+            ev.lsa_packages.append((pkg, SourceRef(rel, f"{cs}\\Control\\Lsa [{name}]")))
     return n
+
+
+def _multi(value) -> list[str]:
+    if isinstance(value, list):
+        return [str(v) for v in value if v and str(v).strip()]
+    s = clean_reg_string(value)
+    return [x for x in (s or "").replace("\x00", " ").split() if x]
 
 
 def _services(hive, cs: str, ev: Evidence, rel: str) -> int:

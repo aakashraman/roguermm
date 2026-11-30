@@ -14,13 +14,15 @@ from ..config import Allowlist
 from ..loader import coverage
 from ..model import Evidence
 from ..util import basename, iso
+from .. import parsers
 from . import commands as cmds
 from . import logmine
+from .detail_hunts import detail_hunts
 from .detect import RmmInstance, detect
 from .hunts import SEV_ORDER, Finding, remote_tech, run_hunts
 
-ROGUE_SIGNALS = {"RR-C01", "RR-D02", "RR-D03", "RR-S01", "RR-S02", "RR-H01", "RR-H04", "RR-I01", "RR-I03", "RR-S03",
-                 "RR-S04"}
+ROGUE_SIGNALS = {"RR-C01", "RR-C04", "RR-D02", "RR-D03", "RR-S01", "RR-S02", "RR-S07", "RR-H01", "RR-H02",
+                 "RR-H04", "RR-H05", "RR-I01", "RR-I03", "RR-S03", "RR-S04"}
 
 
 @dataclass
@@ -40,11 +42,22 @@ class Analysis:
 
 def analyze(ev: Evidence, allowlist: Allowlist | None = None) -> Analysis:
     instances = detect(ev)
+    tool_parsers = parsers.parsers()
     for i in instances:
+        fn = tool_parsers.get(i.tool.id)
+        if fn:
+            try:
+                i.detail = fn(ev, i)
+            except Exception as exc:                 # a parser bug must not cost the generic analysis
+                ev.warnings.append(f"{i.tool.name} parser: {type(exc).__name__}: {exc}")
         if allowlist is not None:
-            i.authorized, i.allow_reason = allowlist.check(i.tool.id, i.tool.name, i.instance_id)
-    mined = {i.key: logmine.mine(ev, i) for i in instances}
+            ctrls = [c.value for c in i.detail.controllers] if i.detail else []
+            i.authorized, i.allow_reason = allowlist.check(i.tool.id, i.tool.name, i.instance_id, ctrls)
+    # the generic log miner is the Standard depth; a dedicated parser (Full depth) already decoded those files
+    mined = {i.key: ([] if i.detail is not None else logmine.mine(ev, i)) for i in instances}
     findings = run_hunts(ev, instances, allowlist_given=allowlist is not None)
+    findings = sorted(findings + detail_hunts(instances, allowlist is not None),
+                      key=lambda f: (SEV_ORDER.get(f.severity, 9), f.ts.isoformat() if f.ts else "~", f.id))
     cov = {r["log"]: r["status"] for r in coverage(ev)}
     return Analysis(
         instances=instances, findings=findings, mined=mined,
@@ -154,10 +167,12 @@ def build_story(ev, instances, findings, mined, cov) -> list[dict]:
                     f"{i.tool.name} log {mf.path} holds {len(mf.lines)} lines about connections, sessions or "
                     f"transfers" + (f" ({'; '.join(extra)})" if extra else "") + ": read them in the report.",
                     [mf.source])
+    for i in instances:
+        _detail_story(i, add)
     for fid in ("RR-H01", "RR-H04", "RR-I03"):
         for f in by_id.get(fid, []):
             add(f.confidence, "Hands-on", f.ts, f"{f.title}.", [s for _t, s in f.evidence])
-    for fid in ("RR-S01", "RR-S02", "RR-S03", "RR-S04"):
+    for fid in ("RR-S01", "RR-S02", "RR-S03", "RR-S04", "RR-S06", "RR-S07"):
         for f in by_id.get(fid, []):
             add(f.confidence, "Stealth", f.ts, f"{f.title}.", [s for _t, s in f.evidence])
     for f in by_id.get("RR-I01", []):
@@ -169,6 +184,37 @@ def build_story(ev, instances, findings, mined, cov) -> list[dict]:
              "Gaps": 9}
     return sorted(lines, key=lambda x: (order[x["phase"]] if x["phase"] == "Gaps" else 0, x["ts"] or "~",
                                         order[x["phase"]]))
+
+
+def _detail_story(i: RmmInstance, add) -> None:
+    """Story lines from a dedicated parser: who controls the tool, sessions, commands, files."""
+    d = i.detail
+    if d is None:
+        return
+    for c in d.controllers:
+        if c.kind == "relay":
+            mode = c.extra.get("session_type")
+            company = c.extra.get("company")
+            add("confirmed", "Access", i.install_time,
+                f"{i.name} is controlled by {c.value}:{c.port or '?'} ({c.hosting}"
+                + (f", {mode} = {'persistent unattended access' if mode == 'Access' else 'ad-hoc session'}" if mode
+                   else "") + (f", Company '{company}'" if company else "") + ").", [c.source] if c.source else [])
+        elif c.kind == "relay-ip":
+            add("likely", "Access", None, f"The relay {c.extra.get('host')} resolved to {c.value} (cached by the "
+                "client).", [c.source] if c.source else [])
+    for s in d.sessions:
+        span = f"{_fmt(s.start)} to {_fmt(s.end)}" + (f" ({s.minutes} min)" if s.minutes is not None else "")
+        add("confirmed", "Access", s.start or s.end, f"Operator '{s.operator}' session on {i.name}: {span}.",
+            [s.source] if s.source else [])
+    for c in d.commands:
+        what = (c.text or "").splitlines()
+        text = "; ".join(x.strip() for x in what if x.strip())[:200] if what else f"a command of length {c.length}"
+        add("confirmed", "Hands-on", c.ts, f"Operator ran through {i.tool.name}: {text}", [c.source] if c.source else [])
+    for t in d.transfers:
+        add("confirmed", "Hands-on", t.ts, f"{t.action}: {', '.join(t.files)[:200]}.", [t.source] if t.source else [])
+    if d.settings.get("SendFilesDirectory"):
+        add("possible", "Impact", None, f"The operator browsed or sent files from {d.settings['SendFilesDirectory']} "
+            "(user.config SendFilesDirectory): files there may have been taken.")
 
 
 def _gaps(ev, instances, mined, cov) -> list[str]:
@@ -242,6 +288,21 @@ def build_playbook(ev, instances, findings, mined) -> dict[str, list[dict]]:
                                        f"approved): {doms}", k))
         for raw in (i.tool.kb_entry.remediation.get("contain", []) if i.tool.kb_entry else []):
             pb["contain"].append(_step(_fill(raw, i), k))
+        det = i.detail
+        if det is not None and i.authorized is not True:
+            for c in det.controllers:
+                if c.kind == "relay":
+                    pb["contain"].append(_step(f"Block the controller {c.value} at the proxy / DNS; host fallback: "
+                                               "sinkhole it in the hosts file", k, cmds.block_host(c.value)))
+                elif c.kind == "relay-ip":
+                    pb["contain"].append(_step(f"Block the relay address {c.value} ({c.extra.get('host')})", k,
+                                               cmds.block_ip(c.value, f"RogueRMM block {c.value}")))
+            dirs = sorted({re.sub(r"\\[^\\]+$", "", str(x.source.path)) for x in det.commands if x.source
+                           and x.via == "run script"})
+            for dr in dirs:
+                win = "C:\\" + dr.split("\\", 1)[1] if "\\" in dr else dr
+                pb["preserve"].append(_step(f"Copy the operator's command scripts folder {win} (exact commands typed)",
+                                            k, cmds.copy_folder(win)))
         pb["contain"].append(_step(f"If {i.tool.name} runs under your own tenant: end active sessions, remove the "
                                    "device and rotate its account or unattended password.", k))
         for s in i.services:
@@ -262,6 +323,17 @@ def build_playbook(ev, instances, findings, mined) -> dict[str, list[dict]]:
             pb["eradicate"].append(_step(f"Delete the folder {d} (after it is preserved)", k, cmds.delete_folder(d)))
         for raw in (i.tool.kb_entry.remediation.get("eradicate", []) if i.tool.kb_entry else []):
             pb["eradicate"].append(_step(_fill(raw, i), k))
+        for what, src in (i.detail.persistence if i.detail else []):
+            loc = re.sub(r"^ControlSet\d{3}", "CurrentControlSet", src.locator or "")
+            hive = "HKLM\\SYSTEM" if "system" in str(src.path).lower().rsplit("\\", 1)[-1] else "HKLM\\SOFTWARE"
+            if loc and "[" not in loc:                  # LSA packages are a value inside the Lsa key: manual step
+                pb["eradicate"].append(_step(f"Remove {what.split(':')[0]}", k, cmds.delete_key(f"{hive}\\{loc}")))
+            else:
+                pb["eradicate"].append(_step(f"Remove {what} (edit the value; do not delete the key)", k))
+        for c in (i.detail.controllers if i.detail else []):
+            if c.kind == "relay":
+                pb["eradicate"].append(_step(f"Hunt the fleet for any service pointing at {c.value}", k,
+                                             cmds.hunt_relay(c.value)))
         for s in i.services:
             pb["eradicate"].append(_step(f"Hunt the fleet for service '{s.name}' (hosts.txt = one host per line)", k,
                                          cmds.hunt_service(s.name)))
@@ -323,6 +395,22 @@ def build_pivots(instances, mined) -> list[dict]:
             out.append({"kind": kind, "value": value, "tool": inst.tool.name, "why": why})
 
     for i in instances:
+        d = i.detail
+        for c in (d.controllers if d else []):
+            if c.kind == "relay":
+                add("relay", f"{c.value}:{c.port}" if c.port else c.value, i,
+                    f"controller ({c.hosting}); block it and search proxy / DNS logs fleet-wide")
+                if c.extra.get("server_key_prefix"):
+                    add("server key", c.extra["server_key_prefix"], i, "k= prefix: same key = same ScreenConnect server")
+                for prop in c.extra.get("custom_properties") or []:
+                    add("company property", prop, i, "c= value set by whoever built the installer")
+            elif c.kind == "relay-ip":
+                add("ip", c.value, i, f"address the relay {c.extra.get('host')} resolved to")
+        for s in (d.sessions if d else []):
+            if s.operator:
+                add("operator", s.operator, i, "account that connected (vendor event log)")
+        for v in (d.versions if d else []):
+            add("version", v, i, "client version: same build on other hosts = same installer")
         if i.instance_id:
             add("instance id", i.instance_id, i, "same ID on another host = same controlling server")
         for s in i.services:

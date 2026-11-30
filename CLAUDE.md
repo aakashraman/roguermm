@@ -27,7 +27,9 @@ kb/           curated rmm/<tool>.yml + validator
 catalog/      LOLRMM snapshot + overrides.yml + KB merged into ToolSpec (match_exe/path/service/image/uninstall/...)
 engine/       detect.py (Hits -> RmmInstances), hunts.py (RR-* findings), logmine.py (Standard depth),
               analysis.py (story, playbook, pivots, verdict, ATT&CK matrix, timeline)
-config.py     allowlist (--allow)
+parsers/      dedicated tool parsers -> ToolDetail (controllers, sessions, commands, transfers, settings,
+              persistence): screenconnect.py. engine/detail_hunts.py turns any ToolDetail into RR-C02..H06
+config.py     allowlist (--allow): tools, instances, controllers
 console.py    terminal view (DESIGN 8.1), rendered from the report dict only
 report/       report dict (the contract) -> JSON, Markdown, HTML (jinja2, autoescape, self-contained)
 cli.py        triage | catalog | kb | attack
@@ -48,6 +50,9 @@ cli.py        triage | catalog | kb | attack
 - Generic / Windows-native exe names are weak (overrides.yml); weak hits never create an instance or an alias.
 - EventID can be {"#attributes": {"Qualifiers": ...}, "#text": N}: EID_RE skips nested braces (7045 was lost).
 - A file's own name beats its folder when attributing (MSI dropped in Action1's folder is ScreenConnect's).
+- The most specific catalog entry claims evidence first (curated > LOLRMM): LOLRMM's generic "ConnectWise" entry
+  matches every ScreenConnect client. Hits without an instance ID join the best-evidenced instance.
+- ScreenConnect events: match the provider prefix + message text, never the event ID alone (old clients use ID 0).
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
 - Never start PowerShell/cmd with playbook text (reg save, sc delete, firewall block-all) from tests or tools:
   Microsoft Defender flagged that command line as Trojan:Win32/Commando.A!ml (2026-11-29). Check quoting in Python.
