@@ -49,9 +49,9 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
         d = inst.detail
         if d is None:
             continue
-        relays = [c for c in d.controllers if c.kind == "relay"]
-        for c in relays:
-            by_tool.setdefault(inst.tool.id, set()).add(f"{c.value}:{c.port or ''}")
+        relays = [c for c in d.controllers if c.kind in ("relay", "server")]
+        for c in relays:                      # one controller per host: RustDesk's 21116 / 21117 are one server
+            by_tool.setdefault(inst.tool.id, set()).add(c.value.lower())
         for c in d.controllers:
             if c.kind == "tenant":
                 by_tool.setdefault(inst.tool.id, set()).add(f"tenant {c.value}")
@@ -79,6 +79,7 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                 [(f"unattended password: {d.settings.get('unattended_password') or 'set by command'}", None)]
                 + [(f"session from {s.remote} accepted with Passwd at {s.start}", s.source) for s in pw_sessions[:4]]))
         # ---------------------------------------------------------------- controller
+        c05_hosts: set[str] = set()
         for c in relays:
             ev = [(f"{inst.tool.name} relay {c.value}:{c.port} ({c.hosting}, {c.extra.get('session_type')})", c.source)]
             if c.hosting == "cloud" and not trusted:
@@ -88,13 +89,27 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                     "Vendor-hosted instance (cloud or free trial), the setup used for most rogue ScreenConnect clients. "
                     "Confirm the relay belongs to your MSP (add it to the allowlist under controllers).",
                     None, [inst.key], ev))
-            if c.hosting == "self-hosted" and not trusted and (c.extra.get("bare_ip") or (c.port and c.port not in (443, 80))):
+            # one RR-C05 per host, listing every port seen for it
+            same = [x for x in relays if x.value.lower() == c.value.lower()]
+            ports = sorted({x.port for x in same if x.port})
+            odd = [p for p in ports if p not in (443, 80)]
+            # a relay is only notable when self-hosted on an odd port / IP; a tool's own server (SimpleHelp,
+            # MeshCentral, NetSupport gateway, custom RustDesk server) always is, until it is allowlisted
+            if (c.hosting == "self-hosted" and not trusted and c.value.lower() not in c05_hosts
+                    and (any(x.kind == "server" for x in same) or c.extra.get("bare_ip") or odd)):
+                c05_hosts.add(c.value.lower())
+                where = f"{c.value}:{'/'.join(map(str, ports))}" if ports else c.value
+                server = any(x.kind == "server" for x in same)
                 out.append(Finding(
-                    "RR-C05", f"{inst.name} reports to a self-hosted server {c.value}:{c.port}", "medium", "confirmed",
-                    ["T1219.002"] + (["T1571"] if c.port and c.port not in (443, 80) else []),
-                    "Self-hosted relay" + (" on a bare IP address" if c.extra.get("bare_ip") else "")
-                    + (f" on port {c.port} (ScreenConnect's self-hosted default 8041)" if c.port == 8041 else "")
-                    + ": cracked self-hosted servers are common in RMM abuse.", None, [inst.key], ev))
+                    "RR-C05", f"{inst.name} reports to a self-hosted server {where}", "medium", "confirmed",
+                    ["T1219.002"] + (["T1571"] if odd else []),
+                    "Self-hosted " + ("server" if server else "relay")
+                    + (" on a bare IP address" if c.extra.get("bare_ip") else "")
+                    + (" on port 8041 (ScreenConnect's self-hosted default)" if odd == [8041] else
+                       f" on port {'/'.join(map(str, odd))}" if odd else "")
+                    + ": confirm it is your MSP's (allowlist it under controllers); attacker-run and cracked servers "
+                    "are common in RMM abuse.", None, [inst.key],
+                    [(f"{inst.tool.name} {x.kind} {x.value}:{x.port} ({x.hosting})", x.source) for x in same]))
             company = c.extra.get("company")
             props = c.extra.get("custom_properties") or []
             if c.extra.get("session_type") == "Access" and not company and not trusted:
@@ -107,17 +122,20 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                                    "medium", "likely", ["T1219.002"],
                                    "Custom properties are set by whoever built the installer.", None, [inst.key], ev))
         # ---------------------------------------------------------------- stealth / persistence
-        hidden = {k: v for k, v in d.settings.items() if k.endswith(("Icon", "OnConnect", "Banner")) and v == "false"}
+        hidden = {k: v for k, v in d.settings.items()
+                  if (k.endswith(("Icon", "OnConnect", "Banner")) and v == "false") or k.startswith("hidden_ui:")}
         if hidden:
             out.append(Finding("RR-S06", f"{inst.name} client UI is hidden from the user", "medium", "confirmed",
                                ["T1564.003"], "Tray icon / connection balloon / 'under control' banner turned off: the "
                                "user does not see that someone is connected. MSPs sometimes do this too.",
-                               None, [inst.key], [(f"{k} = false", None) for k in sorted(hidden)]))
+                               None, [inst.key], [(f"{k.removeprefix('hidden_ui:')} = {hidden[k]}", None) for k in sorted(hidden)]))
         for what, src in d.persistence:
             if what.startswith("SafeBoot"):
                 fid, sev, techs = "RR-S07", "medium", ["T1688", "T1112"]
             elif what.startswith("LSA"):
                 fid, sev, techs = "RR-S07", "high", ["T1547.002"]
+            elif "service" in what and "renamed" in what:     # e.g. MeshAgent installed under a Windows-like name
+                fid, sev, techs = "RR-S02", "high", ["T1036.004", "T1543.003"]
             else:
                 fid, sev, techs = "RR-S07", "high" if "renamed" in what else "medium", ["T1556"]
             out.append(Finding(fid, f"{inst.name}: {what.split(':')[0]}", sev, "confirmed", techs,

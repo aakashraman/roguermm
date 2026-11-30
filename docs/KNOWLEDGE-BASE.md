@@ -37,6 +37,7 @@ All regexes are Python `re`, case-insensitive. At least one of `service_names`, 
 | `paths` | path globs | install folders (`*` wildcard, `%VAR%` allowed) |
 | `event_providers` | regex list | event log provider names |
 | `domains` | globs | DNS / Sysmon 22 / proxy / SRUM network destinations |
+| `artifact_names` | file-name globs | config files that identify the tool in any folder (`*.msh`, `client32.ini`): catches renamed binaries |
 
 ### `artifacts[]`
 

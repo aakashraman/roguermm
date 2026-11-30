@@ -71,13 +71,13 @@ def _detail(d) -> dict | None:
 def controller_label(inst: dict) -> str:
     """'instance-k2m9p1-relay.screenconnect.com:443 (cloud)' for the tools table; '-' when unknown."""
     d = inst.get("detail") or {}
-    order = {"relay": 0, "tenant": 1, "account": 2, "remote-id": 3, "remote-ip": 4}
+    order = {"relay": 0, "server": 0, "tenant": 1, "account": 2, "remote-id": 3, "remote-ip": 4}
     ctrls = sorted((c for c in d.get("controllers", []) if c["kind"] in order), key=lambda c: order[c["kind"]])
     if not ctrls:
         return "-"
     c = ctrls[0]
     more = f" +{len(ctrls) - 1}" if len(ctrls) > 1 else ""
-    if c["kind"] == "relay":
+    if c["kind"] in ("relay", "server"):
         return f"{c['value']}{':' + str(c['port']) if c['port'] else ''} ({c['hosting'] or '?'}){more}"
     return f"{c['kind']} {c['value']}{more}"
 

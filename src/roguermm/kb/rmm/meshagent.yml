@@ -1,0 +1,37 @@
+# Sources: docs/RMM-ARTIFACTS.md#meshagent--meshcentral (MeshAgent source, MeshCentral docs, Microsoft 2026-09-24)
+id: meshagent
+name: MeshAgent (MeshCentral)
+aliases: [MeshCentral, Mesh Agent]
+vendor: MeshCentral (open source)
+lolrmm: MeshCentral
+depth: full
+
+detect:
+  service_names: ['^Mesh Agent$']
+  executables: [MeshAgent.exe, meshagent64.exe, meshagent32.exe]
+  artifact_names: ['*.msh']          # the agent's config keeps its extension when the binary is renamed
+  paths:
+    - 'C:\Program Files\Mesh Agent\'
+    - 'C:\Program Files (x86)\Mesh Agent\'
+
+artifacts:
+  - {id: msh, kind: file, status: verified,
+     path: '<agent folder>\MeshAgent.msh (or <renamed>.msh)',
+     what: 'MeshServer=wss://<host>:<port>/agent.ashx (the controller), MeshID (device group), ServerID, MeshName'}
+  - {id: db, kind: file, status: verified, path: '<agent folder>\MeshAgent.db', what: 'Cached MeshServer, ServerID, NodeID'}
+  - {id: registry, kind: registry, status: verified, path: 'HKLM\SOFTWARE\Open Source\<service name>', what: 'NodeId'}
+  - {id: rename, kind: process, status: verified, path: 'services, binaries',
+     what: 'Storm-2570 and others rename the agent binary and service: the .msh next to it still names the server'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote desktop through the MeshCentral server, look_for: [MeshAgent.msh MeshServer]}
+  - {technique: T1059, what: Remote terminal, look_for: [4688 children of the agent]}
+  - {technique: T1105, what: File transfer, look_for: [new files after agent install]}
+
+remediation:
+  contain:
+    - 'Block the MeshCentral server from the .msh file (proxy logs: wss to /agent.ashx)'
+  eradicate:
+    - 'Uninstall the agent (MeshAgent.exe -fulluninstall) and delete the .msh, .db and the HKLM\SOFTWARE\Open Source\<service> key'
+  recover:
+    - 'Alert on any .msh file and on agent.ashx in proxy logs'

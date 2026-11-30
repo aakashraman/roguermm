@@ -282,7 +282,7 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 | RR-C02 | ScreenConnect instance on vendor cloud (`*.screenconnect.com` relay) that is not yours: a typical trial-instance abuse | T1219.002, T1583 |
 | RR-C03 | Controller e-mail on a free-mail domain, or a tenant created minutes before install | T1585 |
 | RR-C04 | More than one instance or tenant of the same tool on one host (for example two ScreenConnect instance IDs) | T1219.002 |
-| RR-C05 | Self-hosted relay on a non-standard port or bare IP (ScreenConnect 8041, NetSupport gateway) | T1571 |
+| RR-C05 | Self-hosted relay on a non-standard port or bare IP (ScreenConnect 8041), or a tool's own server not in the allowlist (SimpleHelp, NetSupport gateway, RustDesk, MeshCentral); one finding per host | T1219.002, T1571 |
 | RR-C06 | Suspicious ScreenConnect `c=` Company or Site values, or values that don't match the organisation | T1219.002 |
 
 ### Hands-on activity
@@ -299,11 +299,11 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 | ID | Hunt | ATT&CK |
 |---|---|---|
 | RR-S01 | RMM hidden from Programs (`SystemComponent=1`, HideUL executed, uninstall key removed but service alive) | T1564, T1112 |
-| RR-S02 | Renamed RMM binary (file name differs from OriginalFileName, product or signer) | T1036.005 |
+| RR-S02 | Renamed RMM binary (file name differs from OriginalFileName, product or signer), or an agent service under a Windows-like name (MeshAgent as `WinUpdateSvc`) | T1036.005, T1036.004 |
 | RR-S03 | Defender tampered with, or exclusions added, around an RMM session | T1685 |
 | RR-S04 | Event logs cleared, or RMM logs deleted or truncated, after a session | T1685.005, T1070.004 |
 | RR-S05 | Host firewall changed to allow the RMM | T1686.003 |
-| RR-S06 | Client UI hidden (ScreenConnect tray, balloon and banner off; NetSupport `SysTray=0`; Backstage shell) | T1564.003 |
+| RR-S06 | Client UI hidden (ScreenConnect tray, balloon and banner off; NetSupport `SysTray=0` / `silent=1`; Backstage shell) | T1564.003 |
 | RR-S07 | Extra persistence: SafeBoot\Network service key, LSA authentication package, renamed credential provider | T1112, T1543.003 |
 | RR-S08 | Double-extension or file-type lure (`*.pdf.Client.exe`) | T1036.007, T1036.008 |
 

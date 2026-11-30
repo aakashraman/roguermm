@@ -12,6 +12,7 @@ folded into the bigger as an alias.
 
 from __future__ import annotations
 
+import fnmatch
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -250,6 +251,9 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
         for f in ev.files:
             # earliest of created / modified: a copied file keeps its modified time but gets a new created time
             fts = min((x for x in (f.created, f.modified) if x), default=None)
+            if t.artifact_globs and any(fnmatch.fnmatchcase(basename(f.path).lower(), g) for g in t.artifact_globs):
+                add(Hit(t.id, "file", "strong", fts, f"{t.name} config file {f.path}", f.source, f.path, None, f))
+                continue
             if t.match_path(f.path):
                 add(Hit(t.id, "file", "strong", fts, f"file {f.path}", f.source, f.path, _iid_from_text(t, f.path), f))
             else:

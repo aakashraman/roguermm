@@ -192,7 +192,7 @@ def _detail_story(i: RmmInstance, add) -> None:
     if d is None:
         return
     for c in d.controllers:
-        if c.kind == "relay":
+        if c.kind in ("relay", "server"):
             mode = c.extra.get("session_type")
             company = c.extra.get("company")
             add("confirmed", "Access", i.install_time,
@@ -291,7 +291,7 @@ def build_playbook(ev, instances, findings, mined) -> dict[str, list[dict]]:
         det = i.detail
         if det is not None and i.authorized is not True:
             for c in det.controllers:
-                if c.kind == "relay":
+                if c.kind in ("relay", "server"):
                     pb["contain"].append(_step(f"Block the controller {c.value} at the proxy / DNS; host fallback: "
                                                "sinkhole it in the hosts file", k, cmds.block_host(c.value)))
                 elif c.kind == "relay-ip":
@@ -326,14 +326,23 @@ def build_playbook(ev, instances, findings, mined) -> dict[str, list[dict]]:
         for what, src in (i.detail.persistence if i.detail else []):
             loc = re.sub(r"^ControlSet\d{3}", "CurrentControlSet", src.locator or "")
             hive = "HKLM\\SYSTEM" if "system" in str(src.path).lower().rsplit("\\", 1)[-1] else "HKLM\\SOFTWARE"
-            if loc and "[" not in loc:                  # LSA packages are a value inside the Lsa key: manual step
+            svc = re.search(r"service '([^']+)'", what)
+            if svc and any(x.name.lower() == svc.group(1).lower() for x in i.services):
+                continue                                # already stopped and deleted with the tool's services
+            if svc and re.match(r"CurrentControlSet\\Services\\", loc, re.I):   # a live service: stop it, then delete
+                pb["eradicate"].append(_step(f"Stop and delete the {what.split(':')[0]}", k,
+                                             cmds.stop_delete_service(svc.group(1))))
+            elif loc and "[" not in loc:                # LSA packages are a value inside the Lsa key: manual step
                 pb["eradicate"].append(_step(f"Remove {what.split(':')[0]}", k, cmds.delete_key(f"{hive}\\{loc}")))
             else:
                 pb["eradicate"].append(_step(f"Remove {what} (edit the value; do not delete the key)", k))
         for c in (i.detail.controllers if i.detail else []):
-            if c.kind == "relay":
+            if c.kind == "relay":            # the relay is inside the service ImagePath (ScreenConnect)
                 pb["eradicate"].append(_step(f"Hunt the fleet for any service pointing at {c.value}", k,
                                              cmds.hunt_relay(c.value)))
+            elif c.kind == "server":
+                pb["eradicate"].append(_step(f"Hunt proxy / DNS / firewall logs fleet-wide for {c.value}"
+                                             + (f":{c.port}" if c.port else ""), k))
         for s in i.services:
             pb["eradicate"].append(_step(f"Hunt the fleet for service '{s.name}' (hosts.txt = one host per line)", k,
                                          cmds.hunt_service(s.name)))
@@ -397,8 +406,8 @@ def build_pivots(instances, mined) -> list[dict]:
     for i in instances:
         d = i.detail
         for c in (d.controllers if d else []):
-            if c.kind == "relay":
-                add("relay", f"{c.value}:{c.port}" if c.port else c.value, i,
+            if c.kind in ("relay", "server"):
+                add(c.kind, f"{c.value}:{c.port}" if c.port else c.value, i,
                     f"controller ({c.hosting}); block it and search proxy / DNS logs fleet-wide")
                 if c.extra.get("server_key_prefix"):
                     add("server key", c.extra["server_key_prefix"], i, "k= prefix: same key = same ScreenConnect server")

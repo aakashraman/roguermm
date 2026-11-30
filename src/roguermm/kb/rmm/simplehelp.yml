@@ -1,0 +1,41 @@
+# Sources: docs/RMM-ARTIFACTS.md#simplehelp (CISA AA25-163A, KapeFiles, LOLRMM, Huntress)
+id: simplehelp
+name: SimpleHelp
+vendor: SimpleHelp Ltd
+lolrmm: SimpleHelp
+depth: full
+
+detect:
+  service_names: ['^Remote Access Service$', '^SimpleHelp']
+  executables: ['Remote Access.exe', simpleservice.exe, windowslauncher.exe, elev_win.exe, simplegatewayservice.exe]
+  uninstall_names: ['^SimpleSetup$', '^SimpleHelp']
+  paths:
+    - 'C:\ProgramData\JWrapper-Remote Access\'
+    - '%APPDATA%\JWrapper-Remote Access\'
+    - '%APPDATA%\JWrapper-SimpleSetup\'
+    - '%APPDATA%\JWrapper-SimpleHelp Technician\'
+    - 'C:\ProgramData\SimpleHelp\'
+
+artifacts:
+  - {id: serviceconfig, kind: file, status: verified,
+     path: '...\JWrapper-Remote Access\JWAppsSharedConfig\serviceconfig.xml',
+     what: 'ConnectTo: the SimpleHelp server(s) the agent is registered to (the controller)'}
+  - {id: logs, kind: file, status: verified,
+     path: 'C:\ProgramData\JWrapper-Remote Access\logs\, C:\ProgramData\SimpleHelp\logs\',
+     what: 'Connectivity and support sessions'}
+  - {id: service, kind: registry, status: unverified,
+     path: 'SYSTEM\...\Services\Remote Access Service', what: 'Agent service (name may differ by version)'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote support sessions, look_for: [JWrapper-Remote Access logs]}
+  - {technique: T1059, what: Remote shell and scripts, look_for: [4688 children of Remote Access.exe / elev_win.exe]}
+  - {technique: T1105, what: File transfer, look_for: [new executables after sessions (CISA saw 3-letter EXEs such as aaa.exe)]}
+  - {technique: T1190, what: Exploited SimpleHelp server (CVE-2024-57727) used to reach every agent, look_for: [agents of your MSP's SimpleHelp server acting outside change windows]}
+
+remediation:
+  contain:
+    - 'If the SimpleHelp server is your MSP''s: patch it (CVE-2024-57727 and later) and audit its technician accounts before trusting any agent again'
+  eradicate:
+    - 'Remove C:\ProgramData\JWrapper-Remote Access and every user''s JWrapper-* folders with the agent'
+  recover:
+    - 'Allowlist the SimpleHelp server address you own and alert on agents registered to any other server'

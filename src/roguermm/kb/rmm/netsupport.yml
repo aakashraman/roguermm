@@ -1,0 +1,42 @@
+# Sources: docs/RMM-ARTIFACTS.md#netsupport-manager--netsupport-rat (SANS ISC 31018, Censys, Red Canary, DFIR Report)
+id: netsupport
+name: NetSupport Manager
+aliases: [NetSupport RAT, NetSupport School]
+vendor: NetSupport Ltd
+lolrmm: NetSupport Manager
+depth: full
+
+detect:
+  service_names: ['^Client32$']
+  executables: [client32.exe, remcmdstub.exe, PCICHEK.DLL, PCICL32.DLL, HTCTL32.DLL, TCCTL32.DLL]
+  artifact_names: [client32.ini, NSM.LIC]   # the RAT kit renames client32.exe, not its config
+  uninstall_names: ['^NetSupport (Manager|School|DNA)']
+  paths:
+    - 'C:\Program Files (x86)\NetSupport\'
+    - 'C:\Program Files\NetSupport\'
+  domains: ['geo.netsupportsoftware.com', '*.netsupportsoftware.com']
+
+artifacts:
+  - {id: client32_ini, kind: file, status: verified,
+     path: '<install or drop folder>\client32.ini',
+     what: '[HTTP] GatewayAddress / SecondaryGateway = the controller, GSK = gateway key; [Client] SysTray=0, ShowUIOnConnect=0 = silent client'}
+  - {id: license, kind: file, status: verified, path: '<install or drop folder>\NSM.LIC', what: 'Licensee and serial (pivot across campaigns)'}
+  - {id: rat_kit, kind: file, status: verified,
+     path: 'random folder under %APPDATA%, %LOCALAPPDATA%, %ProgramData%',
+     what: 'client32.exe (often renamed) + client32.ini + NSM.LIC + PCI*.DLL / HTCTL32.DLL / TCCTL32.DLL = NetSupport RAT kit'}
+  - {id: persistence, kind: registry, status: verified, path: 'HKCU Run / scheduled task', what: 'RAT persistence'}
+  - {id: geo_check, kind: network, status: verified, path: 'geo.netsupportsoftware.com', what: 'Geolocation lookup: a strong RAT tell'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote control through the gateway, look_for: [client32.ini GatewayAddress, connections to the gateway on 443]}
+  - {technique: T1059, what: Remote command execution, look_for: [remcmdstub.exe, 4688 children of client32.exe]}
+  - {technique: T1105, what: File transfer, look_for: [new files in the kit folder]}
+  - {technique: T1113, what: Screen capture, look_for: [client32.ini settings]}
+
+remediation:
+  contain:
+    - 'Block the gateway host(s) from client32.ini at the proxy / DNS / firewall'
+  eradicate:
+    - 'Delete the whole kit folder (client32.exe, client32.ini, NSM.LIC, DLLs) and its Run value or task; NetSupport RAT is usually dropped by a loader (SocGholish / ClickFix): find and remove that too'
+  recover:
+    - 'Alert on client32.exe outside Program Files and on DNS to geo.netsupportsoftware.com'

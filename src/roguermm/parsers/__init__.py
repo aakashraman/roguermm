@@ -72,6 +72,9 @@ class ToolDetail:
 
 
 def parsers() -> dict:
-    from . import anydesk, atera, logmein, screenconnect, splashtop, teamviewer
+    """The dedicated parsers: the top 10 most abused RMMs plus the SANS poster tools (docs/DESIGN.md section 11)."""
+    from . import anydesk, atera, logmein, screenconnect, splashtop, teamviewer, top10
     return {"screenconnect": screenconnect.parse, "anydesk": anydesk.parse, "teamviewer": teamviewer.parse,
-            "logmein": logmein.parse, "atera": atera.parse, "splashtop": splashtop.parse}
+            "logmein": logmein.parse, "atera": atera.parse, "splashtop": splashtop.parse,
+            "simplehelp": top10.simplehelp, "netsupport": top10.netsupport, "rustdesk": top10.rustdesk,
+            "meshagent": top10.meshagent, "action1": top10.action1}

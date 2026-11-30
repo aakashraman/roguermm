@@ -62,6 +62,7 @@ class ToolSpec:
     description: str = ""
     exe_names: set[str] = field(default_factory=set)          # lower-case exact names
     exe_globs: list[str] = field(default_factory=list)        # lower-case fnmatch patterns
+    artifact_globs: list[str] = field(default_factory=list)   # config files that identify the tool anywhere
     weak_exes: set[str] = field(default_factory=set)          # generic names: corroboration needed
     path_globs: list[str] = field(default_factory=list)       # normalized, lower-case, vendor-specific only
     service_exact: set[str] = field(default_factory=set)      # lower-case
@@ -299,6 +300,7 @@ def _apply_kb(spec: ToolSpec | None, e: kb.RmmEntry, generic: set[str]) -> ToolS
             spec.exe_globs.append(n)
         else:
             (spec.weak_exes if n in generic else spec.exe_names).add(n)
+    spec.artifact_globs += [x.lower() for x in d.get("artifact_names", [])]
     for p in d.get("paths", []):
         g = path_glob(p)
         if g and g not in spec.path_globs:

@@ -19,11 +19,17 @@ from ..model import Evidence, FileEntry, SourceRef
 
 INTERESTING_EXT = {".exe", ".msi", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".log", ".txt", ".trace",
                    ".conf", ".config", ".toml", ".ini", ".xml", ".json", ".db", ".html", ".msh", ".lnk", ".zip",
-                   ".rar", ".7z", ".pf"}
+                   ".rar", ".7z", ".pf", ".lic"}
 MAX_FILES = 200_000
 # (folder under the system root, depth below it)
 SYSTEM_FOLDERS = [("Program Files", 4), ("Program Files (x86)", 4), ("ProgramData", 4), ("Windows\\Temp", 4),
-                  ("Windows\\SystemTemp", 4)]
+                  ("Windows\\SystemTemp", 4),
+                  # agents running as services keep their config in the service accounts' profiles:
+                  # RustDesk (LocalService), AnyDesk / ScreenConnect user.config (SYSTEM profile)
+                  ("Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming", 4),
+                  ("Windows\\ServiceProfiles\\NetworkService\\AppData\\Roaming", 3),
+                  ("Windows\\System32\\config\\systemprofile\\AppData", 4),
+                  ("Windows\\SysWOW64\\config\\systemprofile\\AppData", 4)]
 USER_FOLDERS = [("Downloads", 2), ("Desktop", 2), ("Documents", 3), ("AppData\\Roaming", 4), ("AppData\\Local", 3),
                 ("AppData\\Local\\Temp", 4), ("AppData\\Local\\Apps\\2.0", 6)]
 WINDOWS_SKIP = {"system32", "syswow64", "winsxs", "servicing", "assembly", "microsoft.net", "installer", "inf",

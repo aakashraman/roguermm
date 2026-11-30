@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0.dev0 (unreleased): phase 4, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1
+
+- Curated knowledge-base entries and dedicated parsers that complete the top 10 most abused RMMs:
+  - **SimpleHelp:** `serviceconfig.xml` ConnectTo server; three-letter executables (CISA AA25-163A pattern).
+  - **NetSupport Manager / RAT:**
+    - `client32.ini` [HTTP] GatewayAddress / SecondaryGateway, GSK (fragment only)
+    - silent client (`SysTray=0`, `ShowUIOnConnect=0`, `silent=1`)
+    - `NSM.LIC` licensee and serial; client32.exe outside Program Files
+  - **RustDesk:**
+    - `RustDesk2.toml` custom rendezvous / relay server and key (fragment only)
+    - `RustDesk.toml` ID and permanent password (never printed), `peers\<id>.toml` outgoing peers, log lines
+  - **MeshAgent / MeshCentral:** `.msh` MeshServer; renamed agent files and services. A renamed service that runs
+    the agent from the .msh folder joins the instance, so the playbook blocks, stops, deletes and fleet-hunts it.
+  - **Action1:** CustomerId tenant, deployed `scripts\*.ps1`, deployment log lines.
+- **Detection by config-file name** (`detect.artifact_names` in the KB): `*.msh`, `client32.ini`, `NSM.LIC` and
+  `RustDesk2.toml` identify a tool even when its executable is renamed. `.lic` files are now indexed, and so are the
+  LocalService / NetworkService / SYSTEM profiles where service agents keep their config.
+- **Hunts:**
+  - RR-C05 covers a tool's own server (kind `server`), not only relays, until it is allowlisted. One finding per host
+    lists every port, and RR-C04 counts controllers by host (RustDesk's 21116 / 21117 are one server).
+  - RR-S06 covers `hidden_ui:*` settings from any parser and prints the real values.
+  - A renamed agent service is RR-S02 (T1036.004, T1543.003) instead of RR-S07.
+- Playbook, pivots and the Controller column handle `server` controllers (block host / IP, proxy-log hunt).
+
 ## 0.4.0.dev0 (unreleased): phase 3, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop
 
 - Curated knowledge-base entries and dedicated parsers for the SANS poster tools (AnyDesk, TeamViewer, LogMeIn)

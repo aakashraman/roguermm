@@ -1,0 +1,36 @@
+# Sources: docs/RMM-ARTIFACTS.md#action1 (SANS ISC 33400, KapeFiles, LOLRMM, Huntress daisy chaining 2026-03)
+id: action1
+name: Action1
+vendor: Action1 Corporation
+lolrmm: Action1
+depth: full
+
+detect:
+  service_names: ['^A1Agent$']
+  executables: [action1_agent.exe, action1_remote.exe, action1_connector.exe, action1_update.exe]
+  uninstall_names: ['^Action1']
+  paths:
+    - 'C:\Windows\Action1\'
+  domains: ['*.action1.com']
+
+artifacts:
+  - {id: customer, kind: registry, status: verified,
+     path: 'HKLM\SOFTWARE\(WOW6432Node\)Action1\Agent', what: 'CustomerId: the organisation (tenant) that owns the agent'}
+  - {id: logs, kind: file, status: verified,
+     path: 'C:\Windows\Action1\logs\*.log', what: 'Service, connections, deployed jobs'}
+  - {id: scripts, kind: file, status: verified,
+     path: 'C:\Windows\Action1\scripts\', what: 'Scripts pushed by the console (their full text)'}
+  - {id: service, kind: registry, status: verified, path: 'SYSTEM\...\Services\A1Agent', what: 'action1_agent.exe service'}
+
+capabilities:
+  - {technique: T1072, what: Software deployment (used to push rogue ScreenConnect MSIs), look_for: [MSI installs started by action1_agent.exe, RMMs installed minutes after Action1]}
+  - {technique: T1059.001, what: Script deployment, look_for: ['C:\Windows\Action1\scripts\', PowerShell 4104]}
+  - {technique: T1219.002, what: Remote desktop (action1_remote.exe), look_for: [Action1 logs]}
+
+remediation:
+  contain:
+    - 'If the Action1 organisation is yours: remove the endpoint from the console and review its deployment history; if not, report the CustomerId to Action1'
+  eradicate:
+    - 'Remove everything Action1 deployed (look at RMMs installed after it: Action1 is a known daisy-chain launcher)'
+  recover:
+    - 'Allowlist your own Action1 CustomerId and alert on A1Agent installs for any other organisation'

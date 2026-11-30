@@ -1,0 +1,41 @@
+# Sources: docs/RMM-ARTIFACTS.md#rustdesk (hbb_common config.rs, KapeFiles, The DFIR Report 2026-06-29, LOLRMM)
+id: rustdesk
+name: RustDesk
+vendor: RustDesk (open source)
+lolrmm: RustDesk
+depth: full
+
+detect:
+  service_names: ['^RustDesk$']
+  executables: [rustdesk.exe, 'rustdesk-*.exe']
+  artifact_names: [RustDesk2.toml]
+  uninstall_names: ['^RustDesk']
+  paths:
+    - 'C:\Program Files\RustDesk\'
+    - '%APPDATA%\RustDesk\'
+    - 'C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\'
+  domains: ['rs-ny.rustdesk.com', '*.rustdesk.com']
+
+artifacts:
+  - {id: rustdesk2_toml, kind: file, status: verified,
+     path: '%APPDATA%\RustDesk\config\RustDesk2.toml, ...\ServiceProfiles\LocalService\...\RustDesk2.toml',
+     what: '[options] custom-rendezvous-server, relay-server, api-server, key: a self-hosted server = the controller'}
+  - {id: rustdesk_toml, kind: file, status: verified,
+     path: '...\RustDesk\config\RustDesk.toml', what: 'This host''s RustDesk ID, permanent password hash'}
+  - {id: peers, kind: file, status: verified, path: '...\RustDesk\config\peers\<id>.toml', what: 'Peers this host connected to'}
+  - {id: logs, kind: file, status: unverified,
+     path: '%APPDATA%\RustDesk\log\, ...\LocalService\...\RustDesk\log\server\',
+     what: 'Incoming connections, peer ID / IP, transfers (contents vary by version)'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote desktop through public or self-hosted servers, look_for: [RustDesk2.toml, server logs]}
+  - {technique: T1133, what: Unattended access with a permanent password, look_for: [RustDesk.toml password]}
+  - {technique: T1105, what: File transfer, look_for: [RustDesk server logs]}
+
+remediation:
+  contain:
+    - 'Block the self-hosted rendezvous / relay servers from RustDesk2.toml (ports 21115-21119) and *.rustdesk.com if RustDesk is not approved'
+  eradicate:
+    - 'Remove RustDesk config from every profile, including C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk'
+  recover:
+    - 'Alert on rustdesk.exe and on outbound TCP 21115-21119'

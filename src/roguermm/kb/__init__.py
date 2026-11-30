@@ -20,7 +20,7 @@ DEPTHS = ("full", "standard", "generic")
 ARTIFACT_KINDS = ("registry", "file", "evtx", "network", "process")
 STATUSES = ("verified", "unverified", "lab")
 DETECT_REGEX_KEYS = ("service_names", "image_paths", "uninstall_names", "event_providers")
-DETECT_KEYS = DETECT_REGEX_KEYS + ("executables", "paths", "domains")
+DETECT_KEYS = DETECT_REGEX_KEYS + ("executables", "paths", "domains", "artifact_names")
 PLAYBOOK_STAGES = ("preserve", "contain", "eradicate", "recover")
 
 
