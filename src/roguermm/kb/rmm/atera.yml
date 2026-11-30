@@ -1,0 +1,40 @@
+# Sources: docs/RMM-ARTIFACTS.md#atera (course notes, LOLRMM)
+id: atera
+name: Atera
+vendor: Atera Networks
+lolrmm: Atera
+depth: full
+
+detect:
+  service_names: ['^AteraAgent$']
+  executables: [AteraAgent.exe, 'AgentPackage*.exe']
+  uninstall_names: ['^AteraAgent$', '^Atera Agent']
+  paths:
+    - 'C:\Program Files\ATERA Networks\'
+    - 'C:\Program Files (x86)\ATERA Networks\'
+  domains: ['*.atera.com', 'agent-api.atera.com', 'agenthb.atera.com']
+
+artifacts:
+  - {id: setup_log, kind: file, status: verified,
+     path: 'C:\Windows\Temp\AteraSetupLog.txt', what: 'Install time, tenant AccountId and tenant e-mail'}
+  - {id: alpha_agent, kind: registry, status: verified,
+     path: 'HKLM\SOFTWARE\ATERA Networks\AlphaAgent', what: 'AccountId, IntegratorLogin (tenant e-mail), AgentId'}
+  - {id: interactive_log, kind: file, status: verified,
+     path: '...\AteraAgent\(Agent\)Packages\AgentPackageRunCommandInteractive\log.txt',
+     what: 'Commands run from the Atera console, with time and output'}
+  - {id: children, kind: process, status: verified,
+     path: 'Security 4688 / Sysmon 1', what: 'cmd / powershell started by AteraAgent.exe or AgentPackage*.exe'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote access (installs Splashtop or AnyDesk for the desktop), look_for: [Splashtop / AnyDesk artifacts installed right after Atera]}
+  - {technique: T1059.001, what: Remote PowerShell and script deployment, look_for: [AgentPackageRunCommandInteractive\log.txt, PowerShell 4104]}
+  - {technique: T1072, what: Software deployment to the endpoint, look_for: [MSI installs started by Atera packages]}
+  - {technique: T1105, what: File transfer, look_for: [AgentPackageFileExplorer activity]}
+
+remediation:
+  contain:
+    - 'If the tenant is yours: delete the agent from the Atera console and rotate the admin account; if not, report the tenant (AccountId / e-mail) to Atera'
+  eradicate:
+    - 'Remove every tool Atera deployed (Splashtop Streamer, AnyDesk) together with the agent'
+  recover:
+    - 'Allowlist your own Atera AccountId and alert on AteraAgent installs with any other tenant'

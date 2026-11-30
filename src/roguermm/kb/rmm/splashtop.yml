@@ -1,0 +1,40 @@
+# Sources: docs/RMM-ARTIFACTS.md#splashtop-streamer (course notes, LOLRMM)
+id: splashtop
+name: Splashtop
+vendor: Splashtop Inc.
+lolrmm: Splashtop
+depth: full
+
+detect:
+  service_names: ['^SplashtopRemoteService$', '^SSUService$']
+  executables: [SRService.exe, SRServer.exe, SRManager.exe, SRAgent.exe, SRFeature.exe, strwinclt.exe, 'Splashtop_Streamer_Windows*.exe']
+  uninstall_names: ['^Splashtop Streamer', '^Splashtop Software Updater']
+  paths:
+    - 'C:\Program Files (x86)\Splashtop\'
+    - 'C:\Program Files\Splashtop\'
+    - 'C:\ProgramData\Splashtop\'
+  event_providers: ['Splashtop']
+  domains: ['*.splashtop.com', '*.splashtop.eu']
+
+artifacts:
+  - {id: splog, kind: file, status: verified,
+     path: '...\Splashtop\Splashtop Remote\Server\log\SPLog.txt', what: 'Sessions, relay, account, operator host, transfers'}
+  - {id: ftclog, kind: file, status: verified,
+     path: 'C:\ProgramData\Splashtop\Temp\log\FTCLog.txt', what: 'File transfers: time, path, direction, status, remote IP'}
+  - {id: client_info, kind: registry, status: verified,
+     path: 'HKLM\SOFTWARE\WOW6432Node\Splashtop Inc.\Splashtop Remote Server\ClientInfo',
+     what: 'Last remote client: public IP, account, operator host'}
+  - {id: events, kind: evtx, status: verified,
+     path: 'Splashtop Streamer Status/Operational, Remote Session/Operational',
+     what: '200 joined a team (owner account), 1000 / 1001 session start / end, 1100 / 1101 file transfer'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote desktop through Splashtop relays, look_for: [Remote Session 1000 / 1001, SPLog.txt]}
+  - {technique: T1105, what: Push files to the endpoint, look_for: [FTCLog.txt]}
+  - {technique: T1041, what: Pull files from the endpoint, look_for: [FTCLog.txt]}
+
+remediation:
+  contain:
+    - 'If the Splashtop team is yours: remove the computer from the team and reset the owner account; otherwise report the team owner account to Splashtop'
+  recover:
+    - 'Allowlist your Splashtop team owner account and alert on Streamer registrations (Status/Operational 200) to any other team'

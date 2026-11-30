@@ -141,6 +141,21 @@ def normalise_win_path(path: str | None) -> str | None:
     return p.replace("/", "\\")
 
 
+_SECRET_ARG_RE = re.compile(
+    r"((?:--set-password|--password|--passwd|--pass|--token|--api-?key|--key|--secret|/password|/pass|/token|"
+    r"/apikey|-password|-pass|-pwd|-token|-apikey)(?:\s*[:=]\s*|\s+))(\"[^\"]*\"|'[^']*'|\S+)", re.I)
+_ECHO_PIPE_RE = re.compile(r"(echo\s+)(\S+)(\s*\|\s*\S*anydesk)", re.I)
+
+
+def redact_secrets(command: str | None) -> str | None:
+    """Command lines carry secrets (AnyDesk --set-password, installer tokens): mask the value, keep the switch.
+    Every command line RogueRMM prints goes through here."""
+    if not command:
+        return command
+    out = _SECRET_ARG_RE.sub(lambda m: m.group(1) + "<redacted>", command)
+    return _ECHO_PIPE_RE.sub(lambda m: m.group(1) + "<redacted>" + m.group(3), out)
+
+
 def basename(path: str | None) -> str | None:
     if not path:
         return None

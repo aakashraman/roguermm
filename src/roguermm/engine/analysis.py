@@ -22,7 +22,7 @@ from .detect import RmmInstance, detect
 from .hunts import SEV_ORDER, Finding, remote_tech, run_hunts
 
 ROGUE_SIGNALS = {"RR-C01", "RR-C04", "RR-D02", "RR-D03", "RR-S01", "RR-S02", "RR-S07", "RR-H01", "RR-H02",
-                 "RR-H04", "RR-H05", "RR-I01", "RR-I03", "RR-S03", "RR-S04"}
+                 "RR-H04", "RR-H05", "RR-H07", "RR-P05", "RR-I01", "RR-I03", "RR-S03", "RR-S04"}
 
 
 @dataclass
@@ -406,6 +406,16 @@ def build_pivots(instances, mined) -> list[dict]:
                     add("company property", prop, i, "c= value set by whoever built the installer")
             elif c.kind == "relay-ip":
                 add("ip", c.value, i, f"address the relay {c.extra.get('host')} resolved to")
+            elif c.kind == "remote-ip":
+                add("ip", c.value, i, "remote participant address in the tool's log")
+            elif c.kind == "remote-id":
+                add("remote id", c.value, i, f"{i.tool.name} ID that connected: search other hosts' logs for it")
+            elif c.kind == "account":
+                add("account", c.value, i, c.extra.get("what") or "account in the tool's artifacts")
+            elif c.kind == "tenant":
+                add("tenant", c.value, i, "tenant / organisation that owns the agent")
+                if c.extra.get("email"):
+                    add("account", c.extra["email"], i, "tenant e-mail")
         for s in (d.sessions if d else []):
             if s.operator:
                 add("operator", s.operator, i, "account that connected (vendor event log)")

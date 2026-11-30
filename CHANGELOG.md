@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.4.0.dev0 (unreleased): phase 3, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop
+
+- Curated knowledge-base entries and dedicated parsers for the SANS poster tools (AnyDesk, TeamViewer, LogMeIn)
+  plus Atera and Splashtop:
+  - **AnyDesk:**
+    - connection_trace.txt sessions (remote ID, auth User / Passwd / Token)
+    - remote IP and relay from ad_svc.trace / ad.trace
+    - file_transfer_trace
+    - service.conf unattended password and local ID
+    - `--set-password` on the command line
+  - **TeamViewer:**
+    - Connections_incoming.txt sessions (remote ID, name, start, end)
+    - log-file account, IPs, and transfers in both directions
+    - ClientID from the registry
+  - **LogMeIn:** Application events 102 / 105 / 104 / 202 / 205 (sessions, failed logons, IPs), Ignition account.
+  - **Atera:**
+    - tenant AccountId and e-mail from AteraSetupLog.txt and AlphaAgent
+    - console commands from the AgentPackageRunCommandInteractive log
+  - **Splashtop:**
+    - team owner (Status 200), sessions (1000 / 1001), transfers
+    - FTCLog.txt with direction and remote IP, plus SPLog.txt
+    - ClientInfo (last client IP / account / host)
+- **New hunts:**
+  - RR-P05 unattended access configured (high when set from the command line or used)
+  - RR-C03 tenant or account on a free-mail domain (T1585)
+  - RR-H07 files taken from the endpoint (exfiltration, T1041), separate from RR-H05 (files pushed in)
+  - RR-C04 now also covers several tenants of one product
+- **Allowlist `controllers:`** now matches tenants, accounts and remote IDs, not only relays.
+- **Pivots:** remote IDs, accounts, tenants and remote IPs from every parser. The Controller column shows the best
+  identity (relay > tenant > account > remote ID > IP).
+- **Secrets never reach a report:** `util.redact_secrets()` masks `--set-password`, `--key`, `/password:`,
+  `--token` and `echo <pw> | anydesk ...` in every command line and ImagePath the engine prints.
+- **Scope decision:** dedicated parsers for the top 10 most abused RMMs plus the poster tools. Phase 4 adds SimpleHelp,
+  NetSupport Manager, RustDesk, MeshAgent and Action1; every other tool keeps the generic analysis.
+
 ## 0.3.0.dev0 (unreleased): phase 2, the ScreenConnect parser
 
 - Dedicated **ScreenConnect** parser (Full depth), client side:

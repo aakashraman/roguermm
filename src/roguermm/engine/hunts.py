@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from ..model import EventRecord, Evidence, SourceRef
-from ..util import basename, is_user_writable, normalise_win_path
+from ..util import basename, is_user_writable, normalise_win_path, redact_secrets
 from .detect import RmmInstance, edata
 
 SEV_ORDER = {"high": 0, "medium": 1, "low": 2, "info": 3}
@@ -77,7 +77,7 @@ def _first(ts_list):
 def _proc_fields(e: EventRecord):
     """(image, parent image, command line, original file name) for 4688 or Sysmon 1."""
     return (edata(e, "NewProcessName", "Image"), edata(e, "ParentProcessName", "ParentImage"),
-            edata(e, "CommandLine"), edata(e, "OriginalFileName"))
+            redact_secrets(edata(e, "CommandLine")), edata(e, "OriginalFileName"))
 
 
 def _process_events(ev: Evidence) -> list[EventRecord]:

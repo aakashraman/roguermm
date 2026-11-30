@@ -71,12 +71,15 @@ def _detail(d) -> dict | None:
 def controller_label(inst: dict) -> str:
     """'instance-k2m9p1-relay.screenconnect.com:443 (cloud)' for the tools table; '-' when unknown."""
     d = inst.get("detail") or {}
-    relays = [c for c in d.get("controllers", []) if c["kind"] not in ("relay-ip",)]
-    if not relays:
+    order = {"relay": 0, "tenant": 1, "account": 2, "remote-id": 3, "remote-ip": 4}
+    ctrls = sorted((c for c in d.get("controllers", []) if c["kind"] in order), key=lambda c: order[c["kind"]])
+    if not ctrls:
         return "-"
-    c = relays[0]
-    more = f" +{len(relays) - 1}" if len(relays) > 1 else ""
-    return f"{c['value']}{':' + str(c['port']) if c['port'] else ''} ({c['hosting'] or '?'}){more}"
+    c = ctrls[0]
+    more = f" +{len(ctrls) - 1}" if len(ctrls) > 1 else ""
+    if c["kind"] == "relay":
+        return f"{c['value']}{':' + str(c['port']) if c['port'] else ''} ({c['hosting'] or '?'}){more}"
+    return f"{c['kind']} {c['value']}{more}"
 
 
 def _finding(f) -> dict:
@@ -84,7 +87,7 @@ def _finding(f) -> dict:
             "techniques": [{"id": t, "name": attack.technique(t).name, "url": attack.technique(t).url}
                            for t in f.techniques],
             "description": f.description, "ts": iso(f.ts), "instances": f.instances,
-            "evidence": [{"what": w, "source": str(s)} for w, s in f.evidence]}
+            "evidence": [{"what": w, "source": str(s) if s else "-"} for w, s in f.evidence]}
 
 
 def build(ev: Evidence, analysis=None, *, generated: datetime | None = None) -> dict:

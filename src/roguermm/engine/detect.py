@@ -19,7 +19,8 @@ from datetime import datetime
 from .. import catalog
 from ..catalog import ToolSpec
 from ..model import EventRecord, Evidence, ServiceEntry, SourceRef
-from ..util import basename, exe_from_command, is_user_writable, normalise_win_path, to_utc, unix_to_dt
+from ..util import (basename, exe_from_command, is_user_writable, normalise_win_path, redact_secrets, to_utc,
+                    unix_to_dt)
 
 # when a hit says the tool was installed / first appeared, as opposed to last used
 INSTALL_KINDS = {"service_install", "msi_install", "file", "amcache", "uninstall", "service"}
@@ -195,11 +196,13 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
             m = t.match_service(s.name)
             if m:
                 iid = m.group(1) if isinstance(m, re.Match) and m.groups() else None
-                add(Hit(t.id, "service", "strong", s.last_write, f"service {s.name} ({s.start_label}) -> {s.image_path}",
+                add(Hit(t.id, "service", "strong", s.last_write,
+                        f"service {s.name} ({s.start_label}) -> {redact_secrets(s.image_path)}",
                         s.source, s.exe, iid, s))
                 continue
             h = _hits_for_path(t, "service", s.exe, s.last_write,
-                               f"service {s.name} ({s.start_label}) -> {s.image_path}", s.source, s, s.image_path)
+                               f"service {s.name} ({s.start_label}) -> {redact_secrets(s.image_path)}", s.source, s,
+                               s.image_path)
             if h:
                 add(h)
         for u in ev.uninstall:
@@ -214,13 +217,13 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
                         u.source, loc or (un_exe if (basename(un_exe) or "").lower() not in WINDOWS_BINARIES else None),
                         _iid_from_text(t, u.display_name), u))
         for r in ev.run_keys:
-            h = _hits_for_path(t, "run", r.exe, r.last_write, f"{r.scope}\\{r.key} '{r.name}' = {r.command}",
+            h = _hits_for_path(t, "run", r.exe, r.last_write, f"{r.scope}\\{r.key} '{r.name}' = {redact_secrets(r.command)}",
                                r.source, r, r.command)
             if h:
                 add(h)
         for task in ev.tasks:
             cmd = f"{task.command or ''} {task.arguments or ''}".strip()
-            h = _hits_for_path(t, "task", task.exe, task.file_modified, f"scheduled task {task.name} -> {cmd}",
+            h = _hits_for_path(t, "task", task.exe, task.file_modified, f"scheduled task {task.name} -> {redact_secrets(cmd)}",
                                task.source, task, cmd)
             if h:
                 add(h)
@@ -285,13 +288,13 @@ def _event_hit(t: ToolSpec, e: EventRecord) -> Hit | None:
         iid = m.group(1) if isinstance(m, re.Match) and m.groups() else None
         if m or t.match_image(image) or _exe_strength(t, exe_from_command(image)) == "strong":
             iid = iid or _iid_from_text(t, image)
-            return Hit(t.id, "service_install", "strong", e.ts, f"7045 service installed: {name} -> {image}",
+            return Hit(t.id, "service_install", "strong", e.ts, f"7045 service installed: {name} -> {redact_secrets(image)}",
                        e.source, exe_from_command(image), iid, e)
         return None
     if prov == "microsoft-windows-security-auditing" and eid == 4697:
         name, image = edata(e, "ServiceName"), edata(e, "ServiceFileName")
         if t.match_service(name) or t.match_image(image) or _exe_strength(t, exe_from_command(image)) == "strong":
-            return Hit(t.id, "service_install", "strong", e.ts, f"4697 service installed: {name} -> {image}",
+            return Hit(t.id, "service_install", "strong", e.ts, f"4697 service installed: {name} -> {redact_secrets(image)}",
                        e.source, exe_from_command(image), _iid_from_text(t, f"{name} {image}"), e)
         return None
     if (prov == "microsoft-windows-security-auditing" and eid == 4688) or (prov == "microsoft-windows-sysmon" and eid == 1):
@@ -304,7 +307,7 @@ def _event_hit(t: ToolSpec, e: EventRecord) -> Hit | None:
         if not s and t.match_image(cmd):
             s = "strong"
         if s:
-            return Hit(t.id, "process", s, e.ts, f"{eid} process {image} {('[' + cmd + ']') if cmd else ''}".strip(),
+            return Hit(t.id, "process", s, e.ts, f"{eid} process {image} {('[' + redact_secrets(cmd) + ']') if cmd else ''}".strip(),
                        e.source, image, _iid_from_text(t, cmd), e)
         return None
     if prov == "msiinstaller" and eid in (1033, 11707, 1040, 1042, 11724):

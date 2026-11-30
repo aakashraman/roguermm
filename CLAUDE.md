@@ -52,6 +52,8 @@ cli.py        triage | catalog | kb | attack
 - A file's own name beats its folder when attributing (MSI dropped in Action1's folder is ScreenConnect's).
 - The most specific catalog entry claims evidence first (curated > LOLRMM): LOLRMM's generic "ConnectWise" entry
   matches every ScreenConnect client. Hits without an instance ID join the best-evidenced instance.
+- Command lines and ImagePaths go through `util.redact_secrets()` before any output (AnyDesk --set-password
+  was printed in clear once; a test now scans every output file for the secret).
 - ScreenConnect events: match the provider prefix + message text, never the event ID alone (old clients use ID 0).
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
 - Never start PowerShell/cmd with playbook text (reg save, sc delete, firewall block-all) from tests or tools:

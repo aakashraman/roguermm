@@ -1,0 +1,41 @@
+# Sources: docs/RMM-ARTIFACTS.md#teamviewer (course notes, SANS DFPS Windows-Apps poster, LOLRMM)
+id: teamviewer
+name: TeamViewer
+vendor: TeamViewer SE
+lolrmm: TeamViewer
+depth: full
+
+detect:
+  service_names: ['^TeamViewer\d*$']
+  executables: [TeamViewer.exe, TeamViewer_Service.exe, TeamViewer_Desktop.exe, TeamViewerQS.exe, tv_w32.exe, tv_x64.exe]
+  uninstall_names: ['^TeamViewer( \d+| Host)?$']
+  paths:
+    - 'C:\Program Files\TeamViewer\'
+    - 'C:\Program Files (x86)\TeamViewer\'
+    - '%APPDATA%\TeamViewer\'
+  domains: ['*.teamviewer.com']
+
+artifacts:
+  - {id: connections_incoming, kind: file, status: verified,
+     path: '%ProgramFiles%\TeamViewer\Connections_incoming.txt',
+     what: 'Incoming sessions: remote TeamViewer ID, remote name, start and end, local user, type, GUID'}
+  - {id: logfile, kind: file, status: verified,
+     path: '%ProgramFiles%\TeamViewer\TeamViewer<ver>_Logfile.log (+ _OLD)',
+     what: 'Authentication, remote IDs, account e-mail (LoginService), IPs, file transfers (Download from / Send file)'}
+  - {id: connections_outgoing, kind: file, status: verified,
+     path: '%APPDATA%\TeamViewer\Connections.txt', what: 'Outgoing sessions from this host'}
+  - {id: install_log, kind: file, status: verified,
+     path: '%TEMP%\TeamViewer\TV<ver>Install.log', what: 'Installed version, user and time'}
+  - {id: registry, kind: registry, status: verified,
+     path: 'HKLM\SOFTWARE\(WOW6432Node\)TeamViewer', what: 'Local ClientID and version'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote desktop through TeamViewer routers, look_for: [Connections_incoming.txt]}
+  - {technique: T1105, what: Push files to the endpoint, look_for: ['TeamViewer*_Logfile.log "Download from"']}
+  - {technique: T1041, what: Pull files from the endpoint, look_for: ['TeamViewer*_Logfile.log "Send file"']}
+
+remediation:
+  contain:
+    - 'Remove this device from the TeamViewer account it is assigned to (if the account is yours) and revoke its easy access'
+  recover:
+    - 'Restrict TeamViewer to your company profile (policy / allowlist of TeamViewer IDs) and alert on new TeamViewer installs'

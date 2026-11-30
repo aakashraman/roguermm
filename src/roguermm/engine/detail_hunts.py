@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+from ..parsers.common import free_mail
 from .hunts import Finding
 
 # what operators type -> ATT&CK (first match per pattern; all validated against the pinned ATT&CK in tests)
@@ -51,7 +52,32 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
         relays = [c for c in d.controllers if c.kind == "relay"]
         for c in relays:
             by_tool.setdefault(inst.tool.id, set()).add(f"{c.value}:{c.port or ''}")
+        for c in d.controllers:
+            if c.kind == "tenant":
+                by_tool.setdefault(inst.tool.id, set()).add(f"tenant {c.value}")
         trusted = inst.authorized is True
+        # ---------------------------------------------------------------- tenant / account
+        if not trusted:
+            for c in d.controllers:
+                mail = c.value if c.kind == "account" else c.extra.get("email")
+                if c.kind in ("account", "tenant") and free_mail(mail):
+                    out.append(Finding("RR-C03", f"{inst.name} is tied to a free-mail account {mail}", "medium",
+                                       "confirmed", ["T1585", "T1219.002"],
+                                       "MSPs register RMM tenants with company domains; a free-mail tenant or account "
+                                       "is typical of a trial set up by an attacker.", None, [inst.key],
+                                       [(f"{c.kind} {c.value}", c.source)]))
+        # ---------------------------------------------------------------- unattended access
+        by_cmd = d.settings.get("unattended_password_set_by_command")
+        if by_cmd or d.settings.get("unattended_password"):
+            pw_sessions = [s for s in d.sessions if (s.auth or "").lower() == "passwd"]
+            out.append(Finding(
+                "RR-P05", f"{inst.name} has unattended access configured"
+                + (" from the command line" if by_cmd else ""), "high" if by_cmd or pw_sessions else "medium",
+                "confirmed", ["T1133"],
+                "A saved password lets the remote side connect without anyone accepting on screen"
+                + (f"; {len(pw_sessions)} session(s) used it" if pw_sessions else "") + ".", None, [inst.key],
+                [(f"unattended password: {d.settings.get('unattended_password') or 'set by command'}", None)]
+                + [(f"session from {s.remote} accepted with Passwd at {s.start}", s.source) for s in pw_sessions[:4]]))
         # ---------------------------------------------------------------- controller
         for c in relays:
             ev = [(f"{inst.tool.name} relay {c.value}:{c.port} ({c.hosting}, {c.extra.get('session_type')})", c.source)]
@@ -126,13 +152,20 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                                "Files sent with the Run / RunElevated action are executed on the endpoint at once.",
                                ran[0].ts, [inst.key], [(f"{t.action}: {', '.join(t.files)[:160]}", t.source)
                                                        for t in ran[:6]]))
-        pushed = [t for t in d.transfers if not t.action.lower().startswith("run")]
+        pushed = [t for t in d.transfers if not t.action.lower().startswith("run") and t.direction != "from_endpoint"]
         if pushed:
             out.append(Finding("RR-H05", f"{len(pushed)} file(s) pushed to the endpoint through {inst.tool.name}",
                                "medium", "confirmed", ["T1105"],
                                "Files the operator transferred or dropped in the tool's working folders.",
                                pushed[0].ts, [inst.key], [(f"{t.action}: {', '.join(t.files)[:160]}", t.source)
                                                           for t in pushed[:6]]))
+        taken = [t for t in d.transfers if t.direction == "from_endpoint"]
+        if taken:
+            out.append(Finding("RR-H07", f"{len(taken)} file(s) taken from the endpoint through {inst.tool.name}",
+                               "high", "confirmed", ["T1041"],
+                               "Files copied from this host to the remote operator over the RMM channel: treat them "
+                               "as exfiltrated and check what they contain.", taken[0].ts, [inst.key],
+                               [(f"{t.action}: {', '.join(t.files)[:160]}", t.source) for t in taken[:6]]))
         if d.sessions:
             ops = sorted({s.operator for s in d.sessions if s.operator})
             out.append(Finding("RR-H06", f"{len(d.sessions)} remote session(s) on {inst.name}"

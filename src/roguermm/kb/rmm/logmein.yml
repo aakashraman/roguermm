@@ -1,0 +1,40 @@
+# Sources: docs/RMM-ARTIFACTS.md#logmein--goto-resolve--rescue (Cyber Triage, KapeFiles, SANS DFPS poster, LOLRMM)
+id: logmein
+name: LogMeIn
+vendor: GoTo (LogMeIn)
+lolrmm: LogMeIn
+depth: full
+
+detect:
+  service_names: ['^LogMeIn$', '^LMIGuardianSvc$', '^LogMeIn Maintenance Service$']
+  executables: [LogMeIn.exe, LMIGuardianSvc.exe, LMIIgnition.exe, LogMeInSystray.exe, RaMaint.exe]
+  uninstall_names: ['^LogMeIn( |$)']
+  paths:
+    - 'C:\Program Files (x86)\LogMeIn\'
+    - 'C:\Program Files\LogMeIn\'
+    - 'C:\ProgramData\LogMeIn\'
+    - '%LOCALAPPDATA%\LogMeInIgnition\'
+  event_providers: ['^LogMeIn']
+  domains: ['*.logmein.com', 'logmein-gateway.com', '*.logmein.eu', '*.logmeininc.com']
+
+artifacts:
+  - {id: app_events, kind: evtx, status: verified,
+     path: 'Application.evtx, provider LogMeIn',
+     what: '102 / 105 logon / logoff (IP, user), 104 failed logon, 202 / 205 remote session start / end (IP, user)'}
+  - {id: host_log, kind: file, status: verified,
+     path: 'C:\ProgramData\LogMeIn\LogMeIn.log, LMI<yyyymmdd>.log', what: 'Host activity, connections'}
+  - {id: ignition_log, kind: file, status: verified,
+     path: '%LOCALAPPDATA%\LogMeInIgnition\LogMeInIgnition.log', what: 'Account e-mail of the LogMeIn client'}
+  - {id: registry, kind: registry, status: verified,
+     path: 'HKLM\SOFTWARE\LogMeIn', what: 'Host configuration'}
+
+capabilities:
+  - {technique: T1219.002, what: Remote control through the LogMeIn gateway, look_for: [Application 202 / 205]}
+  - {technique: T1078, what: Logon with a LogMeIn account, look_for: [Application 102 / 104]}
+  - {technique: T1105, what: File manager transfers, look_for: [LogMeIn.log]}
+
+remediation:
+  contain:
+    - 'If the account is yours: remove this computer from the LogMeIn Central account and reset that account password and 2FA'
+  recover:
+    - 'Alert on LogMeIn Application events 102 / 202 from unexpected IPs'

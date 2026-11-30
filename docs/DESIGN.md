@@ -178,7 +178,7 @@ analysis depths:
 
 | Depth | Tools | Sections 2 and 3 contain |
 |---|---|---|
-| **Full** (curated knowledge base + dedicated parser) | ScreenConnect, AnyDesk, TeamViewer, **LogMeIn** (SANS poster tools), Atera, Splashtop, SimpleHelp, NetSupport, RustDesk, MeshAgent, Tactical RMM, Action1, Level, Supremo, Remote Utilities, Quick Assist, GoTo Resolve, Datto, Pulseway | Controller identity, exact sessions (start, end, remote ID, IP, account, auth type), file transfers with direction, commands (text where logged), config changes, plus everything in Standard |
+| **Full** (curated knowledge base + dedicated parser) | Top 10 most abused plus the SANS poster tools: ScreenConnect, AnyDesk, TeamViewer, **LogMeIn**, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1 (see section 11) | Controller identity, exact sessions (start, end, remote ID, IP, account, auth type), file transfers with direction, commands (text where logged), config changes, plus everything in Standard |
 | **Standard** (LOLRMM entry with Disk, EventLog or Registry artifacts, plus the generic log miner) | about 110 more | Everything in Generic, plus the vendor files LOLRMM lists, collected and **mined**: timestamps, IPs, e-mails, IDs, URLs and hostnames, plus connect, disconnect, transfer, command and auth keyword lines, ranked into "interesting lines" |
 | **Generic** (any LOLRMM tool) | all 358 | Install time and mode, installer and provenance, persistence, execution history, child processes, network to LOLRMM domains, files created while it was present, Defender and log tampering around it |
 
@@ -463,10 +463,19 @@ Machine outputs: `findings.json` (stable schema), `timeline.csv` (Timeline Explo
 |---|---|---|
 | 0 | Repo scaffold, root resolver, generic Windows artifact layer (reusing USBHawk's hive and EVTX helpers), ATT&CK pin, knowledge-base schema, report skeleton | `roguermm triage --root` runs on a sample and prints an empty, valid report |
 | 1 | **Generic engine for all 358 LOLRMM tools**: catalog snapshot plus `catalog update`, detection, activity window, generic hunts (daisy chain, portable, multiple RMMs, renamed, hidden, shells, tampering), log miner, narrative engine, IR playbook, HTML report | Any LOLRMM tool on a synthetic host gets all four outputs. Lab: one tool with no parser yet is analysed correctly |
-| 2 | **ScreenConnect** full parser: controller from ImagePath, sessions, commands and transfers, Temp scripts, hiding, server mode | Synthetic "Action1 pushes rogue ScreenConnect" scenario plus a lab install on the VM, both correct |
-| 3 | SANS poster tools **AnyDesk, TeamViewer, LogMeIn**, then Atera, Splashtop | Per-tool fixtures plus lab |
-| 4 | SimpleHelp, NetSupport, RustDesk, MeshAgent, Tactical RMM, Action1, Level, Supremo, Remote Utilities, Quick Assist, GoTo Resolve, Datto, Pulseway | Per-tool fixtures |
-| 5 | Fleet hunt-query generation, `--ez-csv` enrichment, docs, examples, exe build, v1.0.0 release | Same release checklist as USBHawk |
+| 2 | **ScreenConnect** full parser (client side): controller from ImagePath, sessions, commands and transfers, Temp scripts, hiding, extra persistence. **Done** (19c54e1); server mode (Session.db, CVE-2024-1709) deferred | Synthetic scenario correct; lab install on the VM pending |
+| 3 | SANS poster tools **AnyDesk, TeamViewer, LogMeIn**, plus Atera and Splashtop. **Done** | Per-tool fixtures; lab pending |
+| 4 | The rest of the **top 10 most abused**: **SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1** | Per-tool fixtures |
+| 5 | Lab validation of every Full parser on the Windows VM (turn U artifacts into Lab), fleet hunt queries, `--ez-csv`, docs, examples, exe build, v1.0.0 | Same release checklist as USBHawk |
 
 The generic engine comes first because it makes **every** RMM work from day one. Each dedicated
 parser after that only adds depth.
+
+**Scope decision (owner, 2026-11-29): dedicated parsers for the top 10 most abused RMMs, plus the SANS poster
+tools.** That is 11 tools: ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport
+Manager, RustDesk, MeshAgent/MeshCentral and Action1. They were chosen from Huntress (ScreenConnect 74.5 % of abused
+remote-access tools in 2025, daisy chains via Action1 / SimpleHelp), Red Canary (NetSupport a top-10 threat), CISA
+AA25-163A (SimpleHelp), and ransomware cases (AnyDesk, Atera, Splashtop, RustDesk, MeshAgent). Every other LOLRMM
+tool (Quick Assist, GoTo Resolve, Tactical RMM, Level, Supremo, Remote Utilities, NinjaOne, Datto...) keeps the
+Generic or Standard analysis: detection, hunts, story, ATT&CK, playbook and log mining. A dedicated parser is added
+only when a real case needs it.

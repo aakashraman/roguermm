@@ -31,6 +31,8 @@ class Session:
     operator: str | None
     remote: str | None = None       # remote ID / IP when the tool logs it
     source: SourceRef | None = None
+    auth: str | None = None         # how the session was accepted (AnyDesk: User / Passwd / Token)
+    direction: str = "incoming"
 
     @property
     def minutes(self) -> int | None:
@@ -70,5 +72,6 @@ class ToolDetail:
 
 
 def parsers() -> dict:
-    from . import screenconnect
-    return {"screenconnect": screenconnect.parse}
+    from . import anydesk, atera, logmein, screenconnect, splashtop, teamviewer
+    return {"screenconnect": screenconnect.parse, "anydesk": anydesk.parse, "teamviewer": teamviewer.parse,
+            "logmein": logmein.parse, "atera": atera.parse, "splashtop": splashtop.parse}
