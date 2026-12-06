@@ -76,6 +76,13 @@ cli.py        triage | catalog | kb | attack
   IP-address=`) are TEAMVIEWER'S SERVERS, never controllers or block targets. The operator's IP is `punch
   received a=` and may be private (keep it). The Connections_incoming display name can be a real person's name:
   never copy lab values into fixtures.
+- RustDesk 1.5.3 (lab round 3): sessions are `#N Connection opened from ip:port` / `#N Connection closed` in
+  log\server; transfers are `new write File` (in) / `new read File` (out) in log\cm. `Handle intranet from <ip>`
+  is the ENDPOINT'S OWN public IP (operator behind the same router): never a block target. The lab's real public
+  IP is in that log: never copy it.
+- Installer-stamped files (created == modified, whole seconds) more than a day older than every other trace are
+  left out of first seen (`detect.stamped`). Last seen includes parser session ends, transfers and commands.
+- RR-H08 links Prefetch runs within the session plus 5 s only: the responder's collection can start 10 s after.
 - First seen of a file is its created time when modified < created <= the host's last event or Prefetch run
   (installed files keep the vendor's build time). A created time after that comes from the copy: use the earlier
   time (`detect.file_time`).

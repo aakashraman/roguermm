@@ -45,6 +45,7 @@ TOOLING = [
      "defence-killing utility", ["T1685"]),
     (r"^(winscp|filezilla|pscp)", "file transfer client", ["T1048"]),
     (r"^(7z|7za|rar|winrar)\.exe$", "archiver", ["T1560.001"]),
+    (r"^(lin|win)peas", "privilege-escalation enumeration script (PEASS)", ["T1082", "T1083"]),
 ]
 
 
@@ -67,6 +68,26 @@ def remote_tech(inst: RmmInstance) -> str:
 
 def _ev(h) -> tuple[str, SourceRef]:
     return (h.summary, h.source)
+
+
+def renamed(name: str, original: str) -> bool:
+    """A binary whose name hides what it is. The vendor's own versioned download name still shows it
+    (rustdesk-1.5.3-x86_64.exe for OriginalFileName rustdesk.exe, lab round 3): not a rename."""
+    n, o = name.lower(), original.lower()
+    stem = o.rsplit(".", 1)[0]
+    return n != o and not (stem and stem in n)
+
+
+TASKKILL_IM_RE = re.compile(r"/im\s+\"?([^\s\"]+)", re.I)
+
+
+def self_housekeeping(tool_name: str, cmd: str | None) -> bool:
+    """The RMM ending its own helper processes: 'cmd /c "taskkill /F /IM RuntimeBroker_rustdesk.exe"' (RustDesk 1.5.3,
+    lab round 3). Not the operator."""
+    word = re.split(r"\W+", tool_name.lower())[0]
+    targets = TASKKILL_IM_RE.findall(cmd or "")
+    return bool(word and re.search(r"\btaskkill\b", cmd or "", re.I) and targets
+                and all(word in t.lower() for t in targets))
 
 
 def _first(ts_list):
@@ -175,14 +196,14 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
                                _first(h.ts for h in hidden), [inst.key], [_ev(h) for h in hidden]))
         for h in inst.by_kind("amcache"):
             a = h.record
-            if a.original_name and a.name and a.original_name.lower() != a.name.lower() \
+            if a.original_name and a.name and renamed(a.name, a.original_name) \
                     and inst.tool.match_exe(a.original_name) == "strong":
                 out.append(Finding("RR-S02", f"{inst.name} binary renamed to {a.name}", "high", "confirmed",
                                    ["T1036.003"], f"Amcache records OriginalFileName {a.original_name} for {a.path}.",
                                    h.ts, [inst.key], [_ev(h)]))
         for h in inst.by_kind("process"):
             img, _par, _cmd, orig = _proc_fields(h.record)
-            if orig and img and basename(img).lower() != orig.lower() and inst.tool.match_exe(orig) == "strong":
+            if orig and img and renamed(basename(img), orig) and inst.tool.match_exe(orig) == "strong":
                 out.append(Finding("RR-S02", f"{inst.name} binary renamed to {basename(img)}", "high", "confirmed",
                                    ["T1036.003"], f"Sysmon OriginalFileName {orig} for {img}.", h.ts, [inst.key],
                                    [_ev(h)]))
@@ -204,7 +225,7 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
         img, parent, cmd, _orig = _proc_fields(e)
         own = _owner(instances, parent)
         child = (basename(img) or "").lower()
-        if own and child in SHELLS:
+        if own and child in SHELLS and not self_housekeeping(own.tool.name, cmd):
             out.append(Finding("RR-H01", f"{own.name} spawned {child}", "high", "confirmed",
                                ["T1059.001" if child in ("powershell.exe", "pwsh.exe") else
                                 "T1059.005" if child in ("wscript.exe", "cscript.exe") else "T1059.003"],
@@ -269,13 +290,16 @@ def _tooling(ev: Evidence, instances: list[RmmInstance], procs) -> list[Finding]
         return []
     start = _window(instances)
     out, seen = [], set()
-    candidates = [(normalise_win_path(b.path), b.last_run, b.source,
-                   f"BAM: {b.user or b.sid} ran {normalise_win_path(b.path)}") for b in ev.bam]
+    # files moved through an RMM first: the evidence then says so (lab round 3: linpeas.sh sent in through RustDesk)
+    candidates = [(p, t.ts, t.source, f"{i.tool.name} transfer ({t.direction.replace('_', ' ')}): {p}")
+                  for i in instances if i.detail for t in i.detail.transfers for p in t.files]
+    candidates += [(normalise_win_path(b.path), b.last_run, b.source,
+                    f"BAM: {b.user or b.sid} ran {normalise_win_path(b.path)}") for b in ev.bam]
     candidates += [(p.path or p.exe, p.last_runs[0] if p.last_runs else None, p.source,
                     f"Prefetch: {p.exe} ran {p.run_count} time(s)") for p in ev.prefetch]
     candidates += [(a.path, a.last_write, a.source, f"Amcache: {a.path}") for a in ev.amcache]
     candidates += [(f.path, f.created or f.modified, f.source, f"file {f.path}") for f in ev.files
-                   if f.path.lower().endswith((".exe", ".scr", ".txt"))]
+                   if f.path.lower().endswith((".exe", ".scr", ".txt", ".sh", ".ps1", ".bat"))]
     candidates += [(_proc_fields(e)[0], e.ts, e.source, f"{e.event_id}: process {_proc_fields(e)[0]}") for e in procs]
     for path, ts, src, summary in candidates:
         name = (basename(path) or "").lower()

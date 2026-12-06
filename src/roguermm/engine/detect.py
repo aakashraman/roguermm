@@ -107,21 +107,40 @@ class RmmInstance:
             m.append("installed")
         return m or ["present"]
 
+    def _dated(self) -> list[Hit]:
+        """Hits whose time says when the tool was on this host. A file the installer stamped with the vendor's time
+        (created == modified, whole seconds: RustDesk 1.5.3's drivers carry 2021-09-09, lab round 3) says when it was
+        built, not installed: such files are left out when they are more than a day older than everything else."""
+        from datetime import timedelta
+        hits = [h for h in self.hits if h.ts]
+        real = [h for h in hits if not stamped(h)]
+        if not real:
+            return hits
+        floor = min(h.ts for h in real) - timedelta(days=1)
+        return real + [h for h in hits if stamped(h) and h.ts >= floor]
+
     @property
     def first_seen(self) -> datetime | None:
-        ts = [h.ts for h in self.hits if h.ts and h.kind in INSTALL_KINDS] or [h.ts for h in self.hits if h.ts]
+        dated = self._dated()
+        ts = [h.ts for h in dated if h.kind in INSTALL_KINDS] or [h.ts for h in dated]
         return min(ts) if ts else None
 
     @property
     def install_time(self) -> datetime | None:
         """Earliest time from an artifact that records installation or first appearance (service key, 7045, MSI,
         file creation, Amcache, Uninstall). None when only use-times (BAM, Run key edits) are known."""
-        ts = [h.ts for h in self.hits if h.ts and h.kind in INSTALL_KINDS]
+        ts = [h.ts for h in self._dated() if h.kind in INSTALL_KINDS]
         return min(ts) if ts else None
 
     @property
     def last_seen(self) -> datetime | None:
+        """Latest detection hit, or the latest session, transfer or command the tool's own logs record (lab round 3:
+        the hits stopped at 21:08 while the RustDesk session ran until 21:37)."""
         ts = [h.ts for h in self.hits if h.ts]
+        d = self.detail
+        if d is not None:
+            ts += [t for s in d.sessions for t in (s.start, s.end) if t]
+            ts += [x.ts for x in list(d.transfers) + list(d.commands) if x.ts]
         return max(ts) if ts else None
 
     @property
@@ -203,6 +222,14 @@ def file_time(f, horizon: datetime | None) -> datetime | None:
     if c and m and m < c and horizon and c <= horizon:
         return c
     return min((x for x in (c, m) if x), default=None)
+
+
+def stamped(h) -> bool:
+    """A file hit whose created and modified times are identical to the second, with no fraction: set by the
+    installer (or an archive) to the vendor's time, not written on this host (NTFS keeps 100 ns)."""
+    f = h.record if h.kind == "file" else None
+    c, m = getattr(f, "created", None), getattr(f, "modified", None)
+    return bool(c and m and c == m and c.microsecond == 0)
 
 
 def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[Hit]:

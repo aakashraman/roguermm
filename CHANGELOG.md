@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased: lab round 3 (RustDesk 1.5.3)
+
+RustDesk is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real
+formats (`tests/builders/rustdesk_lab_host.py`, `test_lab_round3_rustdesk.py`).
+
+- **RustDesk sessions are read:** `#N Connection opened from <ip>:<port>.` and `#N Connection closed: <why>` in
+  `log\server`, paired by connection number. The address is the operator's on a direct connection; a private one
+  gets a note (inside this network).
+- **RustDesk transfers are read:** `new write File: <path>` (into the endpoint) and `new read File: <path>` (out of
+  it) in the connection manager's `log\cm`, which was never scanned. RR-H05 / RR-H07 fire.
+- **The endpoint's own public IP is never a block target:** `Handle intranet from <ip>` means RustDesk's server saw
+  the operator behind this endpoint's own public IP. It is kept as `endpoint_public_ip` with a note. A relay
+  requested from another public IP (`create_relay requested from`) is the operator's.
+- **New RustDesk settings:** direct IP access (`direct-server`, port 21118: connections straight to the host, no
+  RustDesk server), the verification method, the rendezvous server in use, the relay used. Log times carry their UTC
+  offset and are converted.
+- **First seen ignores installer-stamped files:** RustDesk's installer stamps its drivers with the vendor's time
+  (2021-09-09, created == modified, whole seconds). Such files are left out of first seen when they are more than a
+  day older than every other trace. First seen is now the download.
+- **Last seen includes what the parsers read:** session ends, transfers and commands. The last detection hit was
+  at 21:08 while the session ran until 21:37.
+- **No false "renamed" for a versioned download:** `rustdesk-1.5.3-x86_64.exe` (OriginalFileName `rustdesk.exe`)
+  is not RR-S02. A name that no longer shows the original still is.
+- **No false RR-H01 for housekeeping:** the tool ending its own helper (`cmd /c "taskkill /F /IM
+  RuntimeBroker_rustdesk.exe"`) is not an operator shell.
+- **Tooling moved through an RMM:** transferred files are checked against the tooling list, which now also covers
+  scripts (.sh, .ps1, .bat) and linPEAS / winPEAS.
+- **RR-H08 slack cut to 5 s:** Prefetch's run time is the launch time to the second. 60 s caught the responder's
+  own collection (reg, wevtutil), which started 10 s after the operator left.
+
 ## Unreleased: lab round 2 (TeamViewer 15.84.6)
 
 TeamViewer is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real

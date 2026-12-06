@@ -186,6 +186,14 @@ address is in `punch received a=` (a Kali VM on the same LAN). The other IPs are
 - `RustDesk.toml` password field, `peers\*.toml` naming.
 - What the logs hold (`log\server\`): incoming connections, peer IDs, IPs. They are not parsed yet.
 
+**Answered (1.5.3, 2026-12-06).** Config is in both the service profile and the user's profile (after a portable
+run). `RustDesk2.toml` holds `rendezvous_server` at the top and the custom servers under `[options]`; the
+password in `RustDesk.toml` is encrypted (`01...`), and so is the ID (`enc_id`). `log\server` holds each
+connection's open and close with the peer address but no peer ID, plus `Handle intranet from` (the operator
+behind the endpoint's own public IP). Transfers are in `log\cm`. Formats are in `docs/RMM-ARTIFACTS.md`.
+Not covered this round: the custom server (step 2) and the outgoing connection (step 4) were skipped, and
+`whoami` ran outside the VM (no 4688, no Prefetch), so RR-C05 and RR-H08 stay untested on RustDesk.
+
 ### Round 4: Action1 (free tier)
 
 **Do**
@@ -366,7 +374,7 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 | 0 | Baseline (no RMM) | 2026-12-05 | n/a | False positives found on a clean VM | ZeroTier hidden MSI not RR-S01; Defender EcsConfigs 5007 not RR-S03; one clear-all = one RR-S04; winpty-agent weak; nested playbook folders merged |
 | 1 | AnyDesk 9.8.5 | 2026-12-06 | All shown after fixes | Both (see round 1) | Echoed password leaked into reports; transfers not read (UTF-16 no BOM, new line format); endpoint's own IP shown as attacker and block target; local --set-password shown as operator commands (RR-H02); "AnyDesk ( service)"; false "no log files" gap; sessions without seconds or auth; dirty Amcache now replayed from .LOG1/.LOG2 |
 | 2 | TeamViewer 15.84.6 | 2026-12-06 | All shown after fixes (no account e-mail: not signed in) | Both (see round 2) | 15.x transfers not read; TeamViewer's servers became controllers and block targets; the operator's private IP (UDP punch) was dropped; first seen was the vendor build time; whoami in the session not linked (new RR-H08) |
-| 3 | RustDesk | | | | |
+| 3 | RustDesk 1.5.3 | 2026-12-06 | Service, unattended access, sessions, transfers after fixes; custom server and outgoing peer not done | Config, password, logs (see round 3) | Sessions and transfers not read (new formats, log\cm never scanned); first seen 2021 (installer-stamped drivers); last seen ignored the sessions; false RR-S02 for the versioned download name; false RR-H01 for RustDesk's own taskkill; linpeas.sh not flagged; RR-H08 slack caught the collection; the endpoint's own public IP (Handle intranet) kept out of the block list |
 | 4 | Action1 | | | | |
 | 5 | ScreenConnect | | | | |
 | 6 | Atera | | | | |

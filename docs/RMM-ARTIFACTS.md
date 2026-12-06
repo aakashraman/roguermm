@@ -10,7 +10,7 @@ vendor documentation and DFIR write-ups (sources listed per tool).
 * **V**: verified in at least one primary source (vendor docs, source code, CISA, or a detailed DFIR write-up).
 * **U**: unverified (single weak source or memory). **Lab-test before a parser relies on it.**
 * **Lab**: confirmed in our own lab (`docs/LAB-VALIDATION.md`). So far: AnyDesk 9.8.5 (round 1, 2026-12-06),
-  TeamViewer 15.84.6 (round 2, 2026-12-06).
+  TeamViewer 15.84.6 (round 2, 2026-12-06), RustDesk 1.5.3 (round 3, 2026-12-06).
 
 Parser rule: a parser may only *rely* on V or Lab fields. U fields are read opportunistically and
 reported as "unconfirmed format".
@@ -250,16 +250,29 @@ modified client can suppress events.
 | Network | gateway on 443 (POST `fakeurl.htm`); `geo.netsupportsoftware.com` (geo check = strong RAT tell) |
 | Logs | none documented **U** |
 
-### RustDesk (V: hbb_common source, KAPE, The DFIR Report 2026-06-29)
+### RustDesk (Lab: 1.5.3, round 3, 2026-12-06; V: hbb_common source, KAPE, The DFIR Report 2026-06-29)
 | Item | Location |
 |---|---|
 | Install | `C:\Program Files\RustDesk\RustDesk.exe`; portable `rustdesk*.exe` |
 | Service | `RustDesk`, ImagePath `"...RustDesk.exe" --service`; Startup `RustDesk Tray.lnk` |
 | Controller | `RustDesk2.toml [options]`: **custom-rendezvous-server, relay-server, api-server, key** (`%APPDATA%\RustDesk\config\` and `C:\Windows\ServiceProfiles\LocalService\AppData\Roaming\RustDesk\config\`) |
-| Host identity | `RustDesk.toml`: id or enc_id, password hash plus salt |
+| Host identity | `RustDesk.toml`: id or enc_id (`00...`, encrypted in 1.5.3), password (`01...`, encrypted) plus salt (Lab) |
+| Settings | `RustDesk2.toml`: top-level `rendezvous_server` (in use), `[options] direct-server = 'Y'` and `direct-access-port` (direct IP access), `verification-method`, `local-ip-addr` (Lab) |
 | Peers (outgoing) | `config\peers\<id>.toml` |
-| Logs | `%APPDATA%\RustDesk\log\`, `...LocalService\...\RustDesk\log\server\` (incoming, peer ID and IP, transfers **partly U**) |
+| Logs | `...LocalService\...\RustDesk\log\server\`: sessions and addresses; `%APPDATA%\RustDesk\log\cm\`: file transfers (Lab, formats below) |
 | Network | default `rs-ny.rustdesk.com`, `*.rustdesk.com`; TCP 21115-21119, UDP 21116 |
+
+* **Formats seen in the lab (1.5.3, Lab):** lines start `[YYYY-MM-DD HH:MM:SS.ffffff +HH:MM]`.
+  * `log\server`: `#<n> Connection opened from <ip>:<port>.` and `#<n> Connection closed: <reason>`, paired by number. The peer's
+    RustDesk ID is not logged.
+  * `Handle intranet from <ip>:<port>`: RustDesk's server saw the operator behind this endpoint's own public IP
+    (same router). That IP is the endpoint's, never a block target.
+  * `create_relay requested from <ip>:<port>, relay_server: <host>`: the peer's public address and the relay.
+  * `log\cm` (the logged-on user's profile): `new write File: <path>` = into the endpoint, `new read File: <path>` = out of it.
+  * The installer stamps `usbmmidd_v2` driver files with the vendor's 2021 time (created == modified). The
+    versioned download name `rustdesk-<ver>-x86_64.exe` keeps OriginalFileName `rustdesk.exe`.
+  * RustDesk ends its own helper with `cmd /c "taskkill /F /IM RuntimeBroker_rustdesk.exe"` (4688, parent RustDesk.exe).
+  * A portable run first writes a full config and log set under the user's `%APPDATA%\RustDesk`.
 
 ### MeshAgent / MeshCentral (V: MeshAgent source, MeshCentral docs, Microsoft 2026-09-24)
 | Item | Location |

@@ -47,7 +47,9 @@ HANDS_ON = {
     "mshta": "T1218.005", "vssadmin": "T1490", "wbadmin": "T1490", "bcdedit": "T1490", "wevtutil": "T1685.005",
     "psexec": "T1569.002", "psexec64": "T1569.002", "taskmgr": "T1057", "regedit": "T1012", "mmc": "T1112",
 }
-SESSION_SLACK_S = 60                # Prefetch writes its run time a few seconds after the start
+# Prefetch's run time is the launch time to the second (lab round 3); a few seconds of slack after the session's end
+# only. 60 s caught the responder's own collection, which started 10 s after the operator left (reg, wevtutil).
+SESSION_SLACK_S = 5
 
 
 def session_programs(ev, d) -> list:

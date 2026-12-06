@@ -12,7 +12,7 @@ import re
 import tomllib
 from urllib.parse import urlparse
 
-from . import Command, Controller, Session, ToolDetail
+from . import Command, Controller, Session, ToolDetail, Transfer
 from .common import files, first_time, first_value, ips, read_text, utc
 
 HOSTPORT_RE = re.compile(r"\b((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::(\d{2,5}))?\b")
@@ -121,14 +121,49 @@ def netsupport(ev, inst) -> ToolDetail:
 PUBLIC_RUSTDESK = re.compile(r"(^|\.)rustdesk\.com$", re.I)
 
 
+_IP = r"(\d{1,3}(?:\.\d{1,3}){3})"
+# log lines (lab round 3, RustDesk 1.5.3): "[2026-12-06 21:08:47.808468 +00:00] DEBUG [src\server\connection.rs:1507] ..."
+RD_LOG_TS = re.compile(r"^\[(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})(?:\.\d+)?\s*([+-])(\d{2}):(\d{2})\]")
+RD_OPENED = re.compile(r"#(\d+) Connection opened from " + _IP + r":(\d+)")
+RD_CLOSED = re.compile(r"#(\d+) Connection closed:?\s*(.*?)\s*$")
+RD_INTRANET = re.compile(r"Handle intranet from " + _IP + r":\d+")      # the peer shares this endpoint's public IP
+RD_RELAY = re.compile(r"create_relay requested from " + _IP + r":\d+, relay_server: ([^,\s]+)")
+RD_FILE = re.compile(r"new (write|read) File: (.+?)\s*$")               # cm log: write = into the endpoint
+
+
+def _rd_ts(line):
+    from datetime import timedelta
+    m = RD_LOG_TS.search(line)
+    if not m:
+        return None
+    y, mo, dd, h, mi, s, sign, oh, om = m.groups()
+    off = timedelta(hours=int(oh), minutes=int(om))
+    return utc(y, mo, dd, h, mi, s) - (off if sign == "+" else -off)
+
+
+def _private(ip: str) -> bool:
+    import ipaddress
+    try:
+        return ipaddress.ip_address(ip).is_private
+    except ValueError:
+        return False
+
+
 def rustdesk(ev, inst) -> ToolDetail:
-    """RustDesk2.toml [options]: custom-rendezvous-server / relay-server / api-server / key; RustDesk.toml id;
-    peers\\<id>.toml (outgoing peers); log lines with peer IDs / IPs."""
+    """RustDesk2.toml: rendezvous_server in use, [options] custom-rendezvous-server / relay-server / api-server / key,
+    direct-server (direct IP access) / direct-access-port, verification-method, local-ip-addr. RustDesk.toml: id or
+    enc_id, password (encrypted). peers\\<id>.toml (outgoing peers).
+    Logs (lab round 3, 1.5.3): log\\server: "#N Connection opened from <ip>:<port>." / "#N Connection closed: <why>",
+    "Handle intranet from <ip>" (the operator is behind this endpoint's own public IP), "create_relay requested from
+    <ip>, relay_server: <host>"; log\\cm: "new write File: <path>" (into the endpoint) / "new read File: <path>"
+    (out of it). Times carry their UTC offset."""
     d = ToolDetail()
     for f in files(ev, r"\\rustdesk\\config\\rustdesk2\.toml$"):
         try:
-            opts = tomllib.loads(read_text(ev, f, 256 * 1024)).get("options", {})
+            conf = tomllib.loads(read_text(ev, f, 256 * 1024))
+            opts = conf.get("options", {})
         except tomllib.TOMLDecodeError:
+            conf = {}
             opts = dict(re.findall(r"^\s*'?([\w-]+)'?\s*=\s*'([^']*)'", read_text(ev, f), re.M))
         for key in ("custom-rendezvous-server", "relay-server", "api-server"):
             c = _server(str(opts.get(key, "")), source=f.source, extra={"what": f"RustDesk {key}"})
@@ -138,34 +173,84 @@ def rustdesk(ev, inst) -> ToolDetail:
                 d.controllers.append(c)
         if opts.get("key"):
             d.settings["server_key"] = str(opts["key"])[:12] + "..."
+        if conf.get("rendezvous_server"):
+            d.settings["rendezvous_server_in_use"] = str(conf["rendezvous_server"])
+        if str(opts.get("direct-server", "")).upper() == "Y":
+            d.settings["direct_ip_access"] = f"enabled, port {opts.get('direct-access-port') or 21118}"
+            d.settings_source["direct_ip_access"] = f.source
+        if opts.get("verification-method"):
+            d.settings["verification_method"] = str(opts["verification-method"])
+        if opts.get("local-ip-addr"):
+            d.settings["endpoint_ip"] = str(opts["local-ip-addr"])
     for f in files(ev, r"\\rustdesk\\config\\rustdesk\.toml$"):
         try:
             conf = tomllib.loads(read_text(ev, f, 256 * 1024))
         except tomllib.TOMLDecodeError:
             conf = {}
         if conf.get("id") or conf.get("enc_id"):
-            d.settings["local_id"] = str(conf.get("id") or "(encrypted)")
+            d.settings["local_id"] = str(conf.get("id") or "(encrypted in RustDesk.toml enc_id)")
         if conf.get("password") or conf.get("salt"):
             d.settings["unattended_password"] = f"permanent password set ({f.path})"
     for f in files(ev, r"\\rustdesk\\config\\peers\\[^\\]+\.toml$"):
         peer = os.path.splitext(f.path.rsplit("\\", 1)[-1])[0]
         d.sessions.append(Session(start=None, end=first_time(f), operator=None, remote=peer, direction="outgoing",
                                   source=f.source))
-    for f in files(ev, r"\\rustdesk\\log\\(server\\)?[^\\]+\.log$"):
+    opened: dict[str, Session] = {}
+    intranet, relays, seen_xfer = [], [], set()
+    for f in files(ev, r"\\rustdesk\\log\\(?:(?:server|cm)\\)?[^\\]+\.log$"):
         for line in read_text(ev, f).splitlines():
-            if re.search(r"incoming|new connection|connection from|peer", line, re.I):
-                t = LOG_TS.search(line)
-                addr = (ips(line) or [None])[0]
-                pid = re.search(r"\bid[:= ]+(\d{6,12})\b", line, re.I)
-                if addr or pid:
-                    d.sessions.append(Session(start=utc(*t.groups()) if t else None, end=None, operator=None,
-                                              remote=(pid.group(1) if pid else addr), source=f.source))
-                    if addr:
-                        d.controllers.append(Controller(kind="remote-ip", value=addr, source=f.source))
+            ts = _rd_ts(line)
+            if m := RD_OPENED.search(line):
+                s = Session(start=ts, end=None, operator=None, remote=m.group(2), source=f.source)
+                opened[m.group(1)] = s
+                d.sessions.append(s)
+            elif m := RD_CLOSED.search(line):
+                s = opened.get(m.group(1))
+                if s and s.end is None:
+                    s.end = ts
+            elif m := RD_INTRANET.search(line):
+                if m.group(1) not in intranet:
+                    intranet.append(m.group(1))
+            elif m := RD_RELAY.search(line):
+                relays.append((m.group(1), m.group(2), f.source))
+            elif m := RD_FILE.search(line):
+                key = (m.group(1), m.group(2).lower(), ts)
+                if key not in seen_xfer:
+                    seen_xfer.add(key)
+                    into = m.group(1) == "write"
+                    d.transfers.append(Transfer(ts=ts, action="received" if into else "sent", files=[m.group(2)],
+                                                direction="to_endpoint" if into else "from_endpoint",
+                                                source=f.source))
+    if intranet:
+        d.settings["endpoint_public_ip"] = ", ".join(intranet)
+        d.notes.append(f"RustDesk's server saw the operator at {', '.join(intranet)}, this endpoint's own public IP "
+                       "(Handle intranet): the operator was behind the same router. Not an outside address to block.")
+    for ip, relay, src in relays:
+        if PUBLIC_RUSTDESK.search(relay):
+            d.settings["relay_used"] = relay + " (RustDesk's public relay)"
+        if ip not in intranet:
+            d.controllers.append(Controller(kind="remote-ip", value=ip, source=src, extra={
+                "what": "operator's public address (relay requested through the rendezvous server)",
+                "private": _private(ip)}))
+    for ip in dict.fromkeys(s.remote for s in opened.values() if s.remote):
+        if ip in intranet:
+            continue
+        d.controllers.append(Controller(kind="remote-ip", value=ip, source=opened[next(k for k, s in opened.items()
+                                                                                      if s.remote == ip)].source,
+                                        extra={"what": "address the session came from (the operator's on a direct "
+                                                       "connection)", "private": _private(ip)}))
+        if _private(ip):
+            d.notes.append(f"Sessions came from {ip}, a private address: the operator was inside this network, on a "
+                           "VPN, or on another host here.")
+    if d.settings.get("direct_ip_access"):
+        d.notes.append(f"Direct IP access is {d.settings['direct_ip_access']}: RustDesk accepts connections straight "
+                       "to this host, without RustDesk's servers.")
     if not any(c.kind == "server" for c in d.controllers):
-        d.notes.append("No custom server in RustDesk2.toml: the public RustDesk servers (rs-ny.rustdesk.com) are used.")
+        used = d.settings.get("rendezvous_server_in_use", "rs-ny.rustdesk.com")
+        d.notes.append(f"No custom server in RustDesk2.toml: the public RustDesk servers ({used}) are used.")
     d.controllers = _dedupe(d.controllers)
     d.sessions.sort(key=lambda s: (s.start is None and s.end is None, s.start or s.end))
+    d.transfers.sort(key=lambda t: (t.ts is None, t.ts))
     return d
 
 
