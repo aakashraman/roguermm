@@ -22,6 +22,25 @@ def sample(name: str) -> Path:
     return p
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _virtual_executables():
+    """Builders keep executables in memory (Defender quarantines placeholders on disk): index them with the rest.
+    Session scope, so module-scoped fixtures that load evidence see them too."""
+    from roguermm.artifacts import files
+    from tests.builders import virtual_files
+    real = files.index_files
+
+    def index_files(ev, paths, rel_of):
+        n = real(ev, paths, rel_of)
+        extra = virtual_files.entries(paths.system_root, rel_of)
+        ev.files += extra
+        return n + len(extra)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(files, "index_files", index_files)
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _no_banner(monkeypatch):
     monkeypatch.setenv("ROGUERMM_NO_BANNER", "1")

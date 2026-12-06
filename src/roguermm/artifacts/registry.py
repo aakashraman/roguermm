@@ -10,8 +10,10 @@ in later phases through the same helpers.
 
 from __future__ import annotations
 
+import atexit
 import logging
 import os
+import tempfile
 
 from regipy.registry import NKRecord, RegistryHive, VKRecord
 
@@ -49,32 +51,86 @@ NKRecord.read_value = staticmethod(_read_value_resident_aware)
 
 
 # --------------------------------------------------------------------------- helpers (shared with tool parsers)
+_REPLAYED: dict[str, str] = {}          # evidence hive -> temporary copy with its transaction logs applied
+
+
 def open_hive(path: str, label: str, ev: Evidence) -> RegistryHive | None:
     try:
         hive = RegistryHive(path)
     except Exception as exc:
         ev.warnings.append(f"{label} hive {path}: cannot be opened ({type(exc).__name__}: {exc})")
         return None
-    _note_dirty(hive, path, label, ev)
+    seq = _dirty(hive)
+    if seq is None:
+        return hive
+    replayed = _replay(path, label, ev)
+    if replayed:
+        try:
+            return RegistryHive(replayed)
+        except Exception as exc:
+            ev.warnings.append(f"{label} hive {path}: the replayed copy cannot be opened ({type(exc).__name__}); "
+                               "using the hive as collected")
+    _note_dirty(seq, path, label, ev)
     return hive
 
 
-def _note_dirty(hive, path: str, label: str, ev: Evidence) -> None:
-    """A hive copied from a running system keeps its newest changes in .LOG1/.LOG2 until Windows writes them back
-    (the header's two sequence numbers differ). A service or Uninstall key created just before collection, often the
-    RMM itself, can be missing. Lab lesson from USBHawk: a KAPE hive looked wiped for exactly this reason."""
+def readable_path(path: str) -> str:
+    """The file to read for an evidence hive: its replayed copy when open_hive made one."""
+    return _REPLAYED.get(path, path)
+
+
+def _dirty(hive) -> tuple[int, int] | None:
     try:
         a, b = hive.header.primary_sequence_num, hive.header.secondary_sequence_num
     except Exception:
-        return
-    if a == b:
-        return
-    logs = [os.path.basename(path) + x for x in (".LOG1", ".LOG2") if os.path.exists(path + x)]
-    have = f" ({' and '.join(logs)} are next to it)" if logs else " (no .LOG1/.LOG2 next to it)"
+        return None
+    return None if a == b else (a, b)
+
+
+def _replay(path: str, label: str, ev: Evidence) -> str | None:
+    """Apply .LOG1/.LOG2 to a temporary copy (the evidence is never written). Lab round 1: Amcache.hve was dirty
+    when collected, and a freshly installed RMM can be recorded only in the logs."""
+    if path in _REPLAYED:
+        return _REPLAYED[path]
+    logs = [path + x for x in (".LOG1", ".LOG2") if os.path.exists(path + x)]
+    if not logs:
+        return None
+    fd, out = tempfile.mkstemp(prefix="roguermm-replayed-", suffix="-" + os.path.basename(path))
+    os.close(fd)
+    try:
+        from regipy.recovery import apply_transaction_logs
+        restored, pages = apply_transaction_logs(path, logs[0], logs[1] if len(logs) > 1 else None,
+                                                 restored_hive_path=out)
+    except Exception as exc:
+        _remove(out)
+        ev.warnings.append(f"{label} hive {path}: replaying {', '.join(os.path.basename(x) for x in logs)} failed "
+                           f"({type(exc).__name__}: {exc}); recent changes may be missing")
+        return None
+    atexit.register(_remove, restored)
+    _REPLAYED[path] = restored
+    ev.warnings.append(f"{label} hive {path} was dirty: applied {pages} page(s) from "
+                       f"{' and '.join(os.path.basename(x) for x in logs)} to a temporary copy and read that (the "
+                       "evidence file is not changed).")
+    return restored
+
+
+def _remove(p: str) -> None:
+    try:
+        os.remove(p)
+    except OSError:
+        pass
+
+
+def _note_dirty(seq: tuple[int, int], path: str, label: str, ev: Evidence) -> None:
+    """A hive copied from a running system keeps its newest changes in .LOG1/.LOG2 until Windows writes them back
+    (the header's two sequence numbers differ). A service or Uninstall key created just before collection, often the
+    RMM itself, can be missing. Lab lesson from USBHawk: a KAPE hive looked wiped for exactly this reason."""
+    a, b = seq
     ev.warnings.append(
-        f"{label} hive {path} is dirty (sequence numbers {a} and {b}){have}: recent changes still in its transaction "
-        "logs are not applied, so a recently installed RMM service or Uninstall entry may be missing. Replay them "
-        "with Eric Zimmerman's rla.exe and rerun on the clean hive.")
+        f"{label} hive {path} is dirty (sequence numbers {a} and {b}) (no .LOG1/.LOG2 next to it): recent changes "
+        "still in its transaction logs are not applied, so a recently installed RMM service or Uninstall entry may be "
+        "missing. Collect the hive with its .LOG1/.LOG2 (RogueRMM replays them), or replay them with Eric Zimmerman's "
+        "rla.exe and rerun on the clean hive.")
 
 
 def key(hive: RegistryHive, path: str):

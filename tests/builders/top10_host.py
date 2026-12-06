@@ -15,10 +15,10 @@ Story (UTC, 2026-03-07):
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from .hive_writer import Key, utc, write_empty_evtx, write_hive
+from .virtual_files import write_or_record
 
 HOST = "FIN-WS11"
 USER = "k.lee"
@@ -39,7 +39,8 @@ SERVICES = {   # name -> (ImagePath, install time)
     "WinUpdateSvc": ('"C:\\ProgramData\\WinUpdate\\winupdate.exe"', "2026-03-07T11:00:00Z"),
 }
 
-FILES = {
+FILES = {   # executables are recorded in memory, never written (virtual_files.py)
+    "ProgramData\\aaa.exe": ("2026-03-07T09:52:00Z", b"RogueRMM test placeholder, not a program"),
     f"{NS_KIT}\\client32.exe": ("2026-03-07T08:30:00Z", b"RogueRMM test placeholder, not a program"),
     f"{NS_KIT}\\client32.ini": ("2026-03-07T08:30:00Z",
                                 f"0xA1B2C3D4\r\n[Client]\r\nSysTray=0\r\nShowUIOnConnect=0\r\nsilent=1\r\n"
@@ -60,7 +61,6 @@ FILES = {
         "2026-03-07T09:40:05Z", f"<ServiceConfig><ConnectTo>{SH_SERVER}:80</ConnectTo></ServiceConfig>".encode()),
     "ProgramData\\JWrapper-Remote Access\\JWrapper-Remote Access-00001\\simpleservice.exe": ("2026-03-07T09:40:00Z",
                                                                                           b"RogueRMM test placeholder, not a program"),
-    "ProgramData\\aaa.exe": ("2026-03-07T09:52:00Z", b"RogueRMM test placeholder, not a program"),
     "Program Files\\RustDesk\\rustdesk.exe": ("2026-03-07T10:15:00Z", b"RogueRMM test placeholder, not a program"),
     "Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming\\RustDesk\\config\\RustDesk2.toml": (
         "2026-03-07T10:15:30Z",
@@ -113,9 +113,5 @@ def build_top10_host(dest: Path) -> Path:
     write_hive(_ntuser(), sysroot / "Users" / USER / "NTUSER.DAT", "NTUSER.DAT", COLLECTED)
     write_empty_evtx(sysroot / "Windows" / "System32" / "winevt" / "Logs" / "System.evtx")
     for rel, (when, data) in FILES.items():
-        p = sysroot.joinpath(*rel.split("\\"))
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
-        t = utc(when).timestamp()
-        os.utime(p, (t, t))
+        write_or_record(sysroot, rel, data, utc(when))      # executables: in memory only (virtual_files.py)
     return sysroot

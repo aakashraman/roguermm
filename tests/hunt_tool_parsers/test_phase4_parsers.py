@@ -11,7 +11,8 @@ from tests.conftest import load_all
 def a(tmp_path_factory):
     root = tmp_path_factory.mktemp("fin-ws11")
     th.build_top10_host(root)
-    return analyze(load_all(root))
+    ev = load_all(root)
+    return analyze(ev)
 
 
 def tool(a, tid):

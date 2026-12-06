@@ -164,8 +164,11 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
                                "engineering lures used to get rogue RMM installers run (Huntress 2025-2026).",
                                _first(h.ts for h in lures), [inst.key], [_ev(h) for h in lures[:5]]))
         # ------------------------------------------------------------ stealth
-        hidden = [h for h in inst.by_kind("uninstall") if h.record.system_component]
-        if hidden:
+        # an installer often hides its own MSI packages behind one visible entry (lab: ZeroTier One shows once, its two
+        # MSI products have SystemComponent=1): only a tool with NO visible entry is hidden from the user
+        entries = inst.by_kind("uninstall")
+        hidden = [h for h in entries if h.record.system_component]
+        if hidden and len(hidden) == len(entries):
             out.append(Finding("RR-S01", f"{inst.name} is hidden from Programs and Features", "high", "confirmed",
                                ["T1564", "T1112"], "Its Uninstall entry has SystemComponent=1, so it does not show in "
                                "Programs and Features: legitimate MSP deployments rarely hide the agent.",
@@ -303,19 +306,20 @@ def _impairment(ev: Evidence, instances: list[RmmInstance]) -> list[Finding]:
     if not instances:
         return []
     start = _window(instances)
-    out = []
+    out, clears = [], []
     for e in ev.events:
         if start and e.ts and e.ts < start:
             continue
         p, eid = e.provider, e.event_id
         if p == "Microsoft-Windows-Eventlog" and eid in (1102, 104):
-            out.append(Finding("RR-S04", "Event log cleared", "high", "confirmed", ["T1685.005"],
-                               f"{'Security' if eid == 1102 else edata(e, 'Channel') or 'A'} log was cleared after the "
-                               "RMM appeared.", e.ts, [], [(f"{eid} log cleared by {edata(e, 'SubjectUserName') or '?'}",
-                                                            e.source)]))
+            clears.append(e)
         elif p == "Microsoft-Windows-Windows Defender" and eid in (5001, 5007):
             text = " ".join(str(v) for v in e.data.values())
-            if eid == 5001 or re.search(r"exclusion|DisableRealtime|DisableAntiSpyware|TamperProtection", text, re.I):
+            # 5007 also logs Microsoft's own feature-flag pushes (lab: Features\EcsConfigs\MpFC_..._Exclusions):
+            # only the real exclusion keys and protection switches count
+            if eid == 5001 or ("\\ecsconfigs\\" not in text.lower() and re.search(
+                    r"\\Exclusions\\(?:Paths|Extensions|Processes|IpAddresses|TemporaryPaths)\\|"
+                    r"DisableRealtime|DisableAntiSpyware|TamperProtection", text, re.I)):
                 out.append(Finding("RR-S03", "Microsoft Defender protection changed", "high", "confirmed", ["T1685"],
                                    "Real-time protection turned off or an exclusion added after the RMM appeared.",
                                    e.ts, [], [(f"{eid}: {text[:160]}", e.source)]))
@@ -329,4 +333,32 @@ def _impairment(ev: Evidence, instances: list[RmmInstance]) -> list[Finding]:
                 out.append(Finding("RR-I01", f"Account added to {group}", "high", "confirmed", ["T1098"],
                                    "Privileged group membership changed after the RMM appeared.", e.ts, [],
                                    [(f"{eid}: {edata(e, 'MemberName') or edata(e, 'MemberSid')} -> {group}", e.source)]))
+    return _log_clear_bursts(clears) + out
+
+
+def _log_clear_bursts(clears) -> list[Finding]:
+    """One RR-S04 per clearing burst: the same account clearing several logs within a minute is one action (lab: one
+    clear-all wrote 1102 plus four 104s in a second)."""
+    out, burst = [], []
+
+    def who(e):
+        return edata(e, "SubjectUserName") or "?"
+
+    def flush():
+        if not burst:
+            return
+        logs = [("Security" if e.event_id == 1102 else edata(e, "Channel") or "a") for e in burst]
+        out.append(Finding("RR-S04", "Event log cleared" if len(burst) == 1 else f"{len(burst)} event logs cleared",
+                           "high", "confirmed", ["T1685.005"],
+                           f"{', '.join(dict.fromkeys(logs))} cleared by {who(burst[0])} after the RMM appeared.",
+                           burst[0].ts, [], [(f"{e.event_id} {lg} log cleared by {who(e)}", e.source)
+                                             for e, lg in zip(burst, logs)][:8]))
+        burst.clear()
+
+    for e in sorted(clears, key=lambda x: (x.ts is None, x.ts)):
+        if burst and (who(e) != who(burst[0]) or not (e.ts and burst[-1].ts)
+                      or (e.ts - burst[-1].ts).total_seconds() > 60):
+            flush()
+        burst.append(e)
+    flush()
     return out

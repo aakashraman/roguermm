@@ -83,6 +83,27 @@ def test_impairment_and_accounts_after_the_rmm_appeared():
     assert {"T1685.005", "T1685", "T1136.001", "T1098"} <= techniques
 
 
+def test_one_clear_all_is_one_finding_and_defender_feature_flags_are_not_tampering():
+    """Lab round 0: one clear-all wrote a 1102 and four 104s in a second (five RR-S04 before), and Microsoft's own
+    5007 feature-flag push (Features\\EcsConfigs\\..._Exclusions) read as an exclusion being added."""
+    clears = [rec("Microsoft-Windows-Eventlog", 1102, 30, SubjectUserName="admin")]
+    for n, ch in enumerate(("System", "Application", "Windows PowerShell", "Setup"), 1):
+        e = rec("Microsoft-Windows-Eventlog", 104, 30, SubjectUserName="admin", Channel=ch)
+        e.ts = e.ts.replace(second=n)
+        clears.append(e)
+    later = rec("Microsoft-Windows-Eventlog", 104, 45, SubjectUserName="admin", Channel="System")
+    flag = rec("Microsoft-Windows-Windows Defender", 5007, 20,
+               NewValue="HKLM\\SOFTWARE\\Microsoft\\Windows Defender\\Features\\EcsConfigs\\MpFC_RtpDisable_Exclusions"
+                        " = 0x1")
+    ev = evidence(rec("Service Control Manager", 7045, 1, ServiceName=SC, ImagePath=f'"{SC_EXE}"'), *clears, later,
+                  flag)
+    _inst, fs = findings(ev)
+    s04 = sorted((f for f in fs if f.id == "RR-S04"), key=lambda f: f.ts)
+    assert [f.title for f in s04] == ["5 event logs cleared", "Event log cleared"]
+    assert "Security, System, Application" in s04[0].description and len(s04[0].evidence) == 5
+    assert "RR-S03" not in ids(fs)
+
+
 def test_events_before_the_rmm_are_not_blamed_on_it():
     ev = evidence(rec("Microsoft-Windows-Eventlog", 1102, 0, SubjectUserName="admin"),
                   rec("Service Control Manager", 7045, 50, ServiceName=SC, ImagePath=f'"{SC_EXE}"'))

@@ -1,4 +1,5 @@
 # Sources: docs/RMM-ARTIFACTS.md#anydesk (course notes, SANS DFPS Windows-Apps poster, inversecos, LOLRMM)
+# Lab: AnyDesk 9.8.5 service install, checked 2026-12-06 (docs/LAB-VALIDATION.md round 1)
 id: anydesk
 name: AnyDesk
 vendor: AnyDesk Software GmbH
@@ -6,7 +7,7 @@ lolrmm: AnyDesk
 depth: full
 
 detect:
-  service_names: ['^AnyDesk( .* Service| Service)?$']
+  service_names: ['^AnyDesk(?: .* Service| Service)?$']
   executables: [AnyDesk.exe]
   paths:
     - 'C:\Program Files (x86)\AnyDesk\'
@@ -16,21 +17,21 @@ detect:
   domains: ['*.net.anydesk.com', 'boot.net.anydesk.com', 'relay-*.net.anydesk.com']
 
 artifacts:
-  - {id: connection_trace, kind: file, status: verified,
+  - {id: connection_trace, kind: file, status: lab,
      path: '%ProgramData%\AnyDesk\connection_trace.txt (service) / %APPDATA%\AnyDesk\connection_trace.txt (portable)',
-     what: 'Incoming sessions: time, auth type User / Passwd (unattended password) / Token, remote AnyDesk ID, alias'}
-  - {id: trace, kind: file, status: verified,
+     what: 'Incoming sessions (UTF-16LE, no BOM): "YYYY-MM-DD, HH:MM", auth User / Passwd (unattended password) / Token, remote AnyDesk ID, alias'}
+  - {id: trace, kind: file, status: lab,
      path: '%ProgramData%\AnyDesk\ad_svc.trace / %APPDATA%\AnyDesk\ad.trace',
-     what: 'Service and session log: remote ID, external / remote IP, relay, version'}
-  - {id: file_transfer_trace, kind: file, status: unverified,
+     what: 'Service log: Accepting from <ID>, Logged in from <participant IP> on relay, Authenticated by local user / with passphrase, Session closed. External address is the endpoint''s OWN public IP'}
+  - {id: file_transfer_trace, kind: file, status: lab,
      path: '%ProgramData%\AnyDesk\file_transfer_trace.txt',
-     what: 'File transfers: upload = from the endpoint, download = to the endpoint'}
-  - {id: conf, kind: file, status: verified,
+     what: 'File Manager transfers (UTF-16LE, no BOM), name only: upload = file OUT of the endpoint, download = file IN'}
+  - {id: conf, kind: file, status: lab,
      path: '%ProgramData%\AnyDesk\service.conf, system.conf / %APPDATA%\AnyDesk\user.conf',
-     what: 'Local ID (ad.anynet.id), unattended password hash (ad.anynet.pwd_hash)'}
-  - {id: set_password, kind: process, status: verified,
+     what: 'Local ID (ad.anynet.id), unattended password (service.conf ad.anynet.pwd_hash, system.conf ad.security.permission_profiles._unattended_access.pwd)'}
+  - {id: set_password, kind: process, status: lab,
      path: 'Security 4688 / Sysmon 1',
-     what: 'AnyDesk.exe --set-password: unattended access configured from the command line'}
+     what: 'AnyDesk.exe --set-password (often echo <password> | AnyDesk.exe --set-password): unattended access configured from the command line'}
 
 capabilities:
   - {technique: T1219.002, what: Remote desktop through AnyDesk relays, look_for: [connection_trace.txt, ad_svc.trace]}

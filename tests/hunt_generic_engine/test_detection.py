@@ -53,9 +53,11 @@ def test_every_hit_points_at_its_artifact(found):
 
 def test_weak_names_alone_never_create_an_instance(kape_host):
     """A generic setup.exe in Downloads (weak for several tools) must not invent an RMM."""
-    p = kape_host / "C" / "Users" / hosts.USER / "Downloads" / "setup.exe"
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(b"RogueRMM test placeholder, not a program")
+    from datetime import datetime, timezone
+
+    from tests.builders import virtual_files
+    virtual_files.record(kape_host / "C", f"Users\\{hosts.USER}\\Downloads\\setup.exe",
+                         datetime(2026, 2, 1, 10, tzinfo=timezone.utc), 41)     # in memory: never on disk
     inst = detect(load_all(kape_host))
     assert {i.tool.id for i in inst} == {"anydesk", "rustdesk", "screenconnect"}
     assert not {a for i in inst for a in i.aliases} & {"Vizor", "Overlord"}   # weak-only tools: not even aliases

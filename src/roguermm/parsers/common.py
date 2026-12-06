@@ -101,7 +101,7 @@ def hive_values(ev: Evidence, hive: str, key_path: str) -> dict[str, object] | N
     if h is None:
         from regipy.registry import RegistryHive
         try:
-            h = RegistryHive(path)
+            h = RegistryHive(reg.readable_path(path))
         except Exception:
             return None
         _HIVES.clear()

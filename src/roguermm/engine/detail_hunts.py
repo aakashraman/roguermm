@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from ..parsers.common import free_mail
+from ..util import iso
 from .hunts import Finding
 
 # what operators type -> ATT&CK (first match per pattern; all validated against the pinned ATT&CK in tests)
@@ -70,14 +71,18 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
         by_cmd = d.settings.get("unattended_password_set_by_command")
         if by_cmd or d.settings.get("unattended_password"):
             pw_sessions = [s for s in d.sessions if (s.auth or "").lower() == "passwd"]
+            cfg = [c for c in d.commands if c.kind == "config"]
             out.append(Finding(
                 "RR-P05", f"{inst.name} has unattended access configured"
                 + (" from the command line" if by_cmd else ""), "high" if by_cmd or pw_sessions else "medium",
                 "confirmed", ["T1133"],
                 "A saved password lets the remote side connect without anyone accepting on screen"
                 + (f"; {len(pw_sessions)} session(s) used it" if pw_sessions else "") + ".", None, [inst.key],
-                [(f"unattended password: {d.settings.get('unattended_password') or 'set by command'}", None)]
-                + [(f"session from {s.remote} accepted with Passwd at {s.start}", s.source) for s in pw_sessions[:4]]))
+                [(f"set by command: {c.text}", c.source) for c in cfg[:2]]
+                + ([(f"unattended password {d.settings['unattended_password']}", d.settings_source.get(
+                    "unattended_password"))] if d.settings.get("unattended_password") else [])
+                + [(f"session from {s.remote} accepted with Passwd at {iso(s.start)}", s.source)
+                   for s in pw_sessions[:4]]))
         # ---------------------------------------------------------------- controller
         c05_hosts: set[str] = set()
         for c in relays:
@@ -141,7 +146,8 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
             out.append(Finding(fid, f"{inst.name}: {what.split(':')[0]}", sev, "confirmed", techs,
                                what, None, [inst.key], [(what, src)]))
         # ---------------------------------------------------------------- hands-on
-        with_text = [c for c in d.commands if c.text]
+        operator_cmds = [c for c in d.commands if c.kind == "operator"]       # config commands feed RR-P05
+        with_text = [c for c in operator_cmds if c.text]
         if with_text:
             techs = []
             for c in with_text:
@@ -156,7 +162,7 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                                + (" They include discovery or impact commands." if techs else ""),
                                with_text[0].ts, [inst.key],
                                [(f"{(c.text or '')[:160]}", c.source) for c in with_text[:6]]))
-        only_len = [c for c in d.commands if not c.text]
+        only_len = [c for c in operator_cmds if not c.text]
         if only_len:
             out.append(Finding("RR-H02", f"{len(only_len)} command(s) executed through {inst.tool.name} "
                                "(content not logged)", "high", "confirmed", ["T1059"],

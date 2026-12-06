@@ -8,13 +8,15 @@
   Velociraptor: their collection is forensically sound and logged; this script is not.
 
   Copies:
-    registry   SYSTEM, SOFTWARE (reg save), this account's NTUSER.DAT (reg save HKCU), Amcache.hve (esentutl /vss)
+    registry   SYSTEM, SOFTWARE (reg save), this account's NTUSER.DAT (reg save HKCU), Amcache.hve with its
+               .LOG1/.LOG2 (esentutl /vss)
     logs       System, Security, Application, PowerShell, Sysmon, Task Scheduler, RDP session manager, Defender,
                and every channel whose name matches an RMM vendor (Splashtop, ScreenConnect, ...)
     files      Prefetch, Windows\System32\Tasks, Windows\Temp, Windows\SystemTemp, and only the RMM vendor folders
                in Program Files, ProgramData, C:\Windows, the service profiles and each user's AppData; each user's
                Downloads and Desktop (installers); files up to 50 MB
-  Writes <Out>\collection.txt (what was copied, from where, when, in UTC).
+  Writes <Out>\collection.txt (what was copied, from where, when, in UTC) and <Out>\file-times.csv (each copied
+  file's created and modified time in UTC, because a zip keeps neither; scripts\lab\unzip_lab.py restores them).
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\collect_lab.ps1 -Out C:\lab\round-anydesk
@@ -44,7 +46,8 @@ function Copy-Tree([string]$Src, [string]$Rel, [int]$Levels = 8) {
     $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
     robocopy $Src $dst /E /LEV:$Levels /COPY:DAT /DCOPY:T /MAX:52428800 /R:0 /W:0 /XJ /NP /NFL /NDL /NJH /NJS | Out-Null
     $code = $LASTEXITCODE; $ErrorActionPreference = $old
-    Note ("  {0,-70} robocopy exit {1}" -f $Src, $code)
+    $why = if ($code -ge 8) { " (some files skipped: in use or access denied)" } else { "" }
+    Note ("  {0,-70} robocopy exit {1}{2}" -f $Src, $code, $why)
 }
 
 # ------------------------------------------------------------------ registry
@@ -59,9 +62,14 @@ Note "  SYSTEM, SOFTWARE, NTUSER.DAT ($env:USERNAME)"
 $am = Join-Path $C "Windows\appcompat\Programs"
 New-Item -ItemType Directory -Force $am | Out-Null
 $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-esentutl.exe /y "C:\Windows\appcompat\Programs\Amcache.hve" /vss /d (Join-Path $am "Amcache.hve") | Out-Null
-$code = $LASTEXITCODE; $ErrorActionPreference = $old
-Note "  Amcache.hve (esentutl /vss exit $code)"
+# the hive plus its transaction logs: Amcache is usually dirty, and RogueRMM replays the logs (lab round 1)
+foreach ($n in "Amcache.hve", "Amcache.hve.LOG1", "Amcache.hve.LOG2") {
+    $src = "C:\Windows\appcompat\Programs\$n"
+    if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { Note "  $n (not on this host)"; continue }
+    esentutl.exe /y $src /vss /d (Join-Path $am $n) | Out-Null
+    Note "  $n (esentutl /vss exit $LASTEXITCODE)"
+}
+$ErrorActionPreference = $old
 
 # ------------------------------------------------------------------ event logs
 $logs = Join-Path $C "Windows\System32\winevt\Logs"
@@ -107,7 +115,18 @@ foreach ($p in $parents) {
     }
 }
 
+# Zip keeps neither creation times nor a time zone: record every file's real UTC times so the host can restore
+# them (scripts\lab\unzip_lab.py). Lab round 1 lost them.
+$times = Join-Path $Out "file-times.csv"
+Get-ChildItem -LiteralPath $C -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object {
+    [pscustomobject]@{ Path = $_.FullName.Substring($Out.Length + 1)
+                       CreatedUtc = $_.CreationTimeUtc.ToString("o"); ModifiedUtc = $_.LastWriteTimeUtc.ToString("o") }
+} | Export-Csv -NoTypeInformation -Encoding UTF8 $times
+Note "file-times.csv (real UTC times of every collected file)"
 Note "finished $((Get-Date).ToUniversalTime().ToString('u'))"
 Write-Host ""
-Write-Host "Collected to $Out. Copy the folder to the host (C:\lab\..., outside OneDrive), then:"
+Write-Host "Collected to $Out. To move it to the host, zip it:"
+Write-Host "  Compress-Archive -Path $Out -DestinationPath $Out.zip"
+Write-Host "then on the host (C:\lab\roguermm, outside OneDrive):"
+Write-Host "  python scripts\lab\unzip_lab.py <zip> C:\lab\roguermm"
 Write-Host "  roguermm triage --root <that folder> --out <that folder>-out"

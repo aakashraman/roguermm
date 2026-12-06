@@ -4,7 +4,9 @@
 
 The registry hives, event log and vendor files are WRITTEN by tests/builders/top10_host.py, never copied from a
 machine: SimpleHelp, a NetSupport RAT kit, RustDesk on a self-hosted server, a renamed MeshAgent and Action1, with
-documentation-range IPs and example.* host names. Then:
+documentation-range IPs and example.* host names. No executable is written, not even a plain-text placeholder:
+Defender quarantines those on name and folder alone. The demo shows the tools through the registry, logs and vendor
+files. Then:
 
     roguermm triage --root examples\\FIN-WS11 --summary
 """

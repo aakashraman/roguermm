@@ -33,6 +33,10 @@ generic_executables:
   - updater.exe
   - upload.exe
   - uninstall.exe
+  # Open-source components that RMMs bundle but that ship with common software too. Lab round 0: winpty-agent.exe
+  # (Git for Windows, VS Code, MSYS2) alone made "Net Monitor for Employees" appear on a clean forensic VM.
+  - winpty-agent.exe
+  - winpty-agent64.exe
   # Windows' own binaries: RATs masquerade as them (Overlord drops svchost.exe in AppData). The vendor-specific
   # path globs still catch the fake; the bare name must never identify a tool.
   - svchost.exe

@@ -179,7 +179,8 @@ def _exe_strength(tool: ToolSpec, path: str | None) -> str | None:
 def _hits_for_path(tool, kind, path, ts, summary, source, record, command=None) -> Hit | None:
     m = tool.match_image(command or path) if (command or path) else None
     if m:
-        return Hit(tool.id, kind, "strong", ts, summary, source, path, m.group(1) if m.groups() else None, record)
+        iid = m.group(1) if m.groups() and m.group(1) and re.fullmatch(r"[\w.-]+", m.group(1)) else None
+        return Hit(tool.id, kind, "strong", ts, summary, source, path, iid, record)
     s = _exe_strength(tool, path)
     if s:
         return Hit(tool.id, kind, s, ts, summary, source, path, None, record)
@@ -278,7 +279,7 @@ def _iid_from_text(t: ToolSpec, text: str | None) -> str | None:
         return None
     for rx in t.service_regexes + t.image_regexes:
         m = rx.search(text)
-        if m and m.groups():
+        if m and m.groups() and m.group(1) and re.fullmatch(r"[\w.-]+", m.group(1)):   # an ID, not " Service"
             return m.group(1)
     m = re.search(r"\(([0-9a-f]{16})\)", text, re.I) if t.service_regexes else None
     return m.group(1).lower() if m else None

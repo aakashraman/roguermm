@@ -82,8 +82,12 @@ One tool per round, always starting from `clean-baseline`, so each collection ho
 5. Wait 2 minutes, so logs flush.
 6. Collect, from an elevated PowerShell in the VM:
    `powershell -ExecutionPolicy Bypass -File C:\lab-tools\collect_lab.ps1 -Out C:\lab\round-<tool>`
-7. Copy `C:\lab\round-<tool>` to the host at `C:\lab\roguermm\round-<tool>` (outside OneDrive and the repo), then
-   revert the VM.
+7. Zip it in the VM (`Compress-Archive -Path C:\lab\round-<tool> -DestinationPath C:\lab\round-<tool>.zip`), copy
+   the zip to the host at `C:\lab\roguermm\` (outside OneDrive and the repo), then revert the VM. On the host,
+   unzip it with `python scripts\lab\unzip_lab.py C:\lab\roguermm\round-<tool>.zip C:\lab\roguermm`, never with
+   Expand-Archive. A zip keeps no time zone and no created time: in round 1, Expand-Archive on a host in another
+   zone moved every modified time by 5 hours and set every created time to "now". The script restores both from
+   the `file-times.csv` that the collection writes.
 8. Tell Claude the round is in. Claude runs the triage and the EZ tools, checks the "should show" list, answers
    the "verify" questions from the raw files, and reports differences.
 
@@ -119,7 +123,8 @@ the round answers.
 **Do**
 1. Install AnyDesk as a service (the installer's "Install AnyDesk on this device").
 2. Set an unattended password in the GUI.
-3. Set it again from an elevated cmd: `echo <password> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password`.
+3. Set it again from an elevated cmd: `echo <lab password> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password`
+   (a throwaway password used only on the lab VM, never written in the repo).
 4. From the operator side, connect once accepting on screen, then once with the password.
 5. Send a file to the endpoint; pull one file from it.
 
@@ -132,6 +137,12 @@ the round answers.
 **Verify**
 - `file_transfer_trace.txt`: the real line format, and which word means "to the endpoint".
 - `connection_trace.txt` and `ad_svc.trace` times: do they match the journal (UTC), to the minute?
+
+**Answered (9.8.5, 2026-12-06).** Format: `File Manager\t<date>, <HH:MM>\tstart|finish\tupload|download\t'<name>'
+(~<n> B out of <n> B)`, UTF-16LE with no BOM, name only, no path. `download` = into the endpoint, `upload` = out
+of it. Times match the journal to the minute; `ad_svc.trace` adds the seconds. Auth matched: `User`, then
+`Passwd` twice. Two operator sides worked: a phone and a Kali VM (AnyDesk amd64 .deb), never the host PC.
+Details and the trace lines are in `docs/RMM-ARTIFACTS.md` (AnyDesk).
 
 ### Round 2: TeamViewer (free, personal use)
 
@@ -345,7 +356,8 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 
 | Round | Tool and version | Date | Should-show list | Open questions answered | Fixes |
 |---|---|---|---|---|---|
-| 1 | AnyDesk | | | | |
+| 0 | Baseline (no RMM) | 2026-12-05 | n/a | False positives found on a clean VM | ZeroTier hidden MSI not RR-S01; Defender EcsConfigs 5007 not RR-S03; one clear-all = one RR-S04; winpty-agent weak; nested playbook folders merged |
+| 1 | AnyDesk 9.8.5 | 2026-12-06 | All shown after fixes | Both (see round 1) | Echoed password leaked into reports; transfers not read (UTF-16 no BOM, new line format); endpoint's own IP shown as attacker and block target; local --set-password shown as operator commands (RR-H02); "AnyDesk ( service)"; false "no log files" gap; sessions without seconds or auth; dirty Amcache now replayed from .LOG1/.LOG2 |
 | 2 | TeamViewer | | | | |
 | 3 | RustDesk | | | | |
 | 4 | Action1 | | | | |
@@ -365,4 +377,5 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
   committed, attached to issues or published.
 - A lab finding enters the repo only as a fictional fixture: documentation-range IPs, `example.*` names, made-up
   IDs.
-- Placeholder executables in fixtures are plain text, never `MZ` headers (Defender quarantines them).
+- Fixtures never write an executable file, not even plain text: Defender quarantines placeholders on their name
+  and folder alone. Executables live in memory (`tests/builders/virtual_files.py`).

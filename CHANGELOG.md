@@ -1,5 +1,37 @@
 # Changelog
 
+## Unreleased: lab rounds 0 and 1 (clean VM, AnyDesk 9.8.5)
+
+AnyDesk is now Lab-confirmed. Every bug below is a regression test on a fictional host that copies the real
+formats (`tests/builders/anydesk_lab_host.py`, `test_lab_round1_anydesk.py`).
+
+- **Secret leak fixed:** `echo <pw> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password` reached
+  report.html, .json and .md, because the redaction stopped at the quoted path with spaces. It now reads
+  `echo <redacted> | ...` everywhere.
+- **AnyDesk transfers are read:** `file_transfer_trace.txt` is UTF-16LE without a BOM and names the file only.
+  Start and finish lines are paired ("download finished, 569 B", or "started, not finished"). RR-H05 / RR-H07 fire.
+- **The endpoint's own IP is no longer the attacker:** `External address` in ad_svc.trace is this endpoint's public
+  IP. It is kept as `endpoint_public_ip` and never becomes a controller, pivot, block entry or fleet hunt (also in
+  the generic log miner). A session from that same IP gets a note: the operator was on the same network.
+- **Sessions to the second:** connection_trace times (minutes) are refined from ad_svc.trace: start, end, auth
+  (User / Passwd / Token) and the participant's IP. The operator's client version comes from ad.trace. The JSON
+  report now carries `auth` and `direction` for each session.
+- **Local configuration is not operator activity:** `--set-password` run on the endpoint is a config command (RR-P05,
+  with its sources and the stored password profile), not RR-H02 "operator ran commands".
+- "AnyDesk ( service)" is now "AnyDesk": a KB regex group no longer becomes an instance ID.
+- No false "none of its known log files" gap when sessions or transfers were read.
+- **Dirty hives are replayed:** when a hive's .LOG1/.LOG2 are present, RogueRMM applies them to a temporary copy
+  and reads that, leaving the evidence untouched (lab Amcache: 131 pages). `collect_lab.ps1` now copies the logs.
+- **Clean-VM false positives (round 0):** ZeroTier hiding its own MSI entry is not RR-S01; Microsoft's 5007
+  feature-flag pushes (`Features\EcsConfigs`) are not RR-S03; one clear-all (a 1102 plus four 104s in a second)
+  is one RR-S04 "5 event logs cleared"; `winpty-agent.exe` is a weak name; nested folders appear once in the
+  playbook.
+- **Lab times:** `collect_lab.ps1` writes `file-times.csv` (created and modified, UTC), and the new
+  `scripts/lab/unzip_lab.py` restores them. A zip keeps no time zone and no created time.
+- **Test fixtures and the demo write no executables.** Defender quarantined plain-text `aaa.exe` and
+  `action1_agent.exe` placeholders on their name and folder alone (Trojan:Win32/Bearfoos.B!ml, false positives).
+  They now live in memory (`tests/builders/virtual_files.py`), and a test checks every builder and the demo.
+
 ## Unreleased: UTC everywhere
 
 - The lab runs on UTC: `docs/LAB-VALIDATION.md` sets the VM time zone to UTC (was Eastern), and the journal, the

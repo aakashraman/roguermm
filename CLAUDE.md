@@ -46,7 +46,8 @@ cli.py        triage | catalog | kb | attack
 - regipy trims values to 128 bytes by default: always `iter_values(trim_values=False)` (`registry.values`).
 - regipy 6.5 `NKRecord.read_value` read the rest of the hive for every resident (4 bytes or less) value: patched in
   `artifacts/registry.py` (122 s -> 0.6 s on a real collection, identical output, regression test).
-- Dirty hives (sequence numbers differ) are reported with the rla.exe hint: a just-installed RMM may be missing.
+- Dirty hives (sequence numbers differ): `registry.open_hive` replays .LOG1/.LOG2 into a temp copy (regipy
+  `apply_transaction_logs`; the evidence file is never changed) and warns. Without logs: the rla.exe hint.
 - Windows 11 still writes "Windows 10" in ProductName: build >= 22000 is relabelled.
 - Path globs never cross folders (`catalog.glob_regex`); placeholder or generic-only paths are dropped (`_specific`).
   Real-data lesson: LOLRMM 'C:\Windows\<random>.exe' (Rodex RMM) matched every service through fnmatch.
@@ -61,8 +62,17 @@ cli.py        triage | catalog | kb | attack
 - ATT&CK 20.1: TA0005 = Stealth, TA0112 = Defense Impairment; T1562.* revoked -> T1685 / T1686; T1070.001 -> T1685.005.
 - Never start PowerShell/cmd with playbook text (reg save, sc delete, firewall block-all) from tests or tools:
   Microsoft Defender flagged that command line as Trojan:Win32/Commando.A!ml (2026-11-29). Check quoting in Python.
-- Placeholder executables in fixtures and the demo are plain text, never `MZ...`: Defender quarantined a 12-byte
-  "MZ fictional" rustdesk.exe in the demo folder (Trojan:Win32/Bearfoos.A!ml, 2026-11-29). A test checks every builder.
+- No builder and no demo writes an .exe/.dll/.scr/.msi file, not even plain text. Defender quarantined an
+  "MZ fictional" rustdesk.exe (Bearfoos.A!ml, 2026-11-29), then plain-text aaa.exe and action1_agent.exe on name
+  and folder alone (Bearfoos.B!ml, 2026-12-06). Executables live in memory (`tests/builders/virtual_files.py`, a
+  session conftest hook on `files.index_files`); a test checks every builder and the demo. Never open a suspected
+  placeholder to check it: the read itself sets off an alert.
+- AnyDesk 9.8.5 (lab round 1): connection_trace.txt and file_transfer_trace.txt are UTF-16LE with NO BOM. Transfer
+  lines carry the quoted name only and minutes (`File Manager\t2026-12-06, 03:11\tfinish\tdownload\t'x' (~569 B
+  out of 569 B)`); download = into the endpoint. ad_svc.trace "External address" is the ENDPOINT'S OWN public IP,
+  never a controller or block target; "Logged in from <ip>" is the participant's.
+- `echo <pw> | "<quoted path with spaces>" --set-password` leaked the password once: `_ECHO_PIPE_RE` must allow a
+  quoted path. Local `--set-password` runs are `Command(kind="config")` (RR-P05), not operator commands (RR-H02).
 - Bash heredocs in this shell halve backslashes (`\\n` arrives as `\n`): write Python patch scripts with the Write
   tool, or use Edit.
 - EvtxECmd `RecordNumber` is the record number pyevtx reports; `EventRecordId` can differ (log recreated). Empty

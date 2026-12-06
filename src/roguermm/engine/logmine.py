@@ -25,6 +25,7 @@ KEYWORDS = re.compile(r"incoming|outgoing|connect|session|logon|login|log in|aut
                       r"transfer|upload|download|file ?(sent|received|copy)|remote (id|address|host|ip)|relay|"
                       r"client id|partner|peer|operator|technician|command|execut|install|tenant|account|e-?mail", re.I)
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+OWN_ADDRESS = re.compile(r"External address:", re.I)     # AnyDesk ad_svc.trace: the endpoint's own public IP
 EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 TS = re.compile(r"\d{4}[-/.]\d{2}[-/.]\d{2}[ T]\d{2}:\d{2}(:\d{2})?")
 
@@ -80,6 +81,8 @@ def mine_file(real_path: str, win_path: str, source: SourceRef, description: str
         if not line or len(line) > 2000:
             continue
         found_ips = [i for i in IPV4.findall(line) if _public_ip(i)]
+        if OWN_ADDRESS.search(line):          # the host's own public address, not a remote party (lab: AnyDesk)
+            found_ips = []
         found_mail = EMAIL.findall(line)
         kw = KEYWORDS.search(line)
         if kw or found_ips or found_mail:

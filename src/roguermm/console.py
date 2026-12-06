@@ -106,13 +106,19 @@ def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: boo
         for i in inst:
             d = i.get("detail") or {}
             cmds = [c for c in d.get("commands", []) if c.get("text")]
-            if cmds or d.get("sessions"):
-                con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands "
-                          f"{len(d.get('commands', []))}, files {len(d.get('transfers', []))}"
-                          + (" [dim](times UTC)[/dim]" if cmds else ""), highlight=False)
+            xfers = d.get("transfers", [])
+            if cmds or xfers or d.get("sessions"):
+                n_op = sum(1 for c in d.get("commands", []) if c.get("kind", "operator") == "operator")
+                con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands {n_op}, "
+                          f"files {len(xfers)}" + (" [dim](times UTC)[/dim]" if cmds or xfers else ""), highlight=False)
                 for c in cmds[:4]:
                     first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
-                    con.print(f"  {_t(c['ts'])[5:16]}  > {first}", style="cyan", highlight=False, markup=False)
+                    tag = "" if c.get("kind", "operator") == "operator" else "(config) "
+                    con.print(f"  {_t(c['ts'])[5:16]}  > {tag}{first}", style="cyan", highlight=False, markup=False)
+                for t in xfers[:4]:
+                    way = {"to_endpoint": "IN ", "from_endpoint": "OUT"}.get(t["direction"], "?  ")
+                    con.print(f"  {_t(t['ts'])[5:16]}  {way} {', '.join(t['files'])[:120]}", highlight=False,
+                              markup=False)
 
     every = rep["findings"]
     fs = [f for f in every if SEV_RANK.get(f["severity"], 3) <= SEV_RANK.get(min_severity, 3)]

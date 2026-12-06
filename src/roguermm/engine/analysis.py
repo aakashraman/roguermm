@@ -209,14 +209,19 @@ def _detail_story(i: RmmInstance, add) -> None:
                 "client).", [c.source] if c.source else [])
     for s in d.sessions:
         span = f"{_fmt(s.start)} to {_fmt(s.end)}" + (f" ({s.minutes} min)" if s.minutes is not None else "")
-        add("confirmed", "Access", s.start or s.end, f"Operator '{s.operator}' session on {i.name}: {span}.",
-            [s.source] if s.source else [])
+        who = f"'{s.operator}'" if s.operator else (f"from {s.remote}" if s.remote else "(unknown)")
+        add("confirmed", "Access", s.start or s.end, f"Operator {who} session on {i.name}"
+            + (f" (auth {s.auth})" if s.auth else "") + f": {span}.", [s.source] if s.source else [])
     for c in d.commands:
         what = (c.text or "").splitlines()
         text = "; ".join(x.strip() for x in what if x.strip())[:200] if what else f"a command of length {c.length}"
-        add("confirmed", "Hands-on", c.ts, f"Operator ran through {i.tool.name}: {text}", [c.source] if c.source else [])
+        lead = f"Operator ran through {i.tool.name}" if c.kind == "operator" else f"{i.tool.name} configured locally"
+        add("confirmed", "Hands-on" if c.kind == "operator" else "Persistence", c.ts, f"{lead}: {text}",
+            [c.source] if c.source else [])
     for t in d.transfers:
-        add("confirmed", "Hands-on", t.ts, f"{t.action}: {', '.join(t.files)[:200]}.", [t.source] if t.source else [])
+        way = {"to_endpoint": "into the endpoint", "from_endpoint": "out of the endpoint"}.get(t.direction, "")
+        add("confirmed", "Hands-on", t.ts, f"File {way} through {i.tool.name} ({t.action}): "
+            f"{', '.join(t.files)[:200]}.", [t.source] if t.source else [])
     if d.settings.get("SendFilesDirectory"):
         add("possible", "Impact", None, f"The operator browsed or sent files from {d.settings['SendFilesDirectory']} "
             "(user.config SendFilesDirectory): files there may have been taken.")
@@ -240,7 +245,10 @@ def _gaps(ev, instances, mined, cov) -> list[str]:
         out.append("No program or user folders in the evidence: installers, vendor logs and dropped tools were not "
                    "examined (collect Program Files, ProgramData and user AppData/Downloads).")
     for i in instances:
-        if (i.tool.disk or (i.tool.kb_entry and i.tool.kb_entry.artifacts)) and not mined.get(i.key) and ev.files:
+        read = i.detail and (i.detail.sessions or i.detail.transfers or any(c.kind == "operator"
+                                                                            for c in i.detail.commands))
+        if (i.tool.disk or (i.tool.kb_entry and i.tool.kb_entry.artifacts)) and not mined.get(i.key) and ev.files \
+                and not read:
             out.append(f"{i.tool.name}: none of its known log files were in the evidence; sessions and transfers "
                        "could not be read.")
     return out
@@ -255,9 +263,11 @@ def _folders(i: RmmInstance) -> list[str]:
     out = []
     for p in i.exe_paths:
         d = p.rsplit("\\", 1)[0] if "\\" in p else None
-        if d and not re.search(r"\\(windows|system32|downloads|desktop|temp)$", d, re.I) and d not in out:
+        if d and not re.search(r"\\(windows|system32|downloads|desktop|temp)$", d, re.I) \
+                and d.lower() not in (x.lower() for x in out):
             out.append(d)
-    return out
+    # robocopy /E copies sub-folders: drop a folder whose parent is already listed (lab: WinSCP and WinSCP\putty)
+    return [d for d in out if not any(d.lower().startswith(o.lower() + "\\") for o in out if o is not d)]
 
 
 def build_playbook(ev, instances, findings, mined) -> dict[str, list[dict]]:

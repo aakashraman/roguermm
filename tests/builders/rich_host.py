@@ -21,11 +21,13 @@ from pathlib import Path
 
 from .hive_writer import Key, filetime, utc, write_hive
 from .hosts import COLLECTED, SC_ID, USER, build_host
+from .virtual_files import write_or_record
 
 PF_TIMES = [utc("2026-03-04T14:02:30Z"), utc("2026-03-04T16:10:05Z"), utc("2026-03-05T08:15:40Z")]
 WBPV_SHA1 = "1111111111111111111111111111111111111111"
 RENAMED_SHA1 = "2222222222222222222222222222222222222222"
-RELAY_IP = "203.0.113.77"
+RELAY_IP = "203.0.113.77"               # the AnyDesk operator's public IP ("Logged in from")
+ENDPOINT_IP = "192.0.2.10"              # this host's own public IP (AnyDesk "External address"): never a block target
 SC_RELAY_IP = "198.51.100.23"           # ScreenConnect relay address cached in user.config (RFC 5737)
 
 FILES = {   # path under the system root -> (modified time, content)
@@ -56,16 +58,20 @@ FILES = {   # path under the system root -> (modified time, content)
         ("2026-03-04T14:09:40Z", b"Get-Process | Sort-Object CPU -Descending | Select-Object -First 20\r\n"),
     "ProgramData\\AnyDesk\\connection_trace.txt":
         ("2026-03-04T14:31:05Z", b"Incoming    2026-03-04, 14:31    Passwd    547911884    547911884\r\n"),
-    "ProgramData\\AnyDesk\\ad_svc.trace":
+    "ProgramData\\AnyDesk\\ad_svc.trace":       # line layout as AnyDesk 9.8.5 writes it (lab round 1)
         ("2026-03-04T14:52:00Z",
-         b"   info 2026-03-04 13:51:41.000       gsvc   4628   3528                   main - * AnyDesk Windows 9.0.4\r\n"
-         b"   info 2026-03-04 14:31:02.101       gsvc   4628   3528    3      anynet.relay_conn - External address: "
-         + RELAY_IP.encode() + b":46798\r\n"
+         b"   info 2026-03-04 13:51:41.000       gsvc   4628   3528                   main - * Version 9.0.4 "
+         b"(release/win_9.0.4 0000000)\r\n"
+         b"   info 2026-03-04 13:51:43.101       gsvc   4628   3528    3      anynet.relay_conn - External address: "
+         + ENDPOINT_IP.encode() + b":61043.\r\n"
+         b"   info 2026-03-04 14:31:02.900       gsvc   4628   3528    3      anynet.any_socket - Accepting from "
+         b"547911884.\r\n"
          b"   info 2026-03-04 14:31:03.220       gsvc   4628   3528    3      anynet.any_socket - Logged in from "
          + RELAY_IP.encode() + b":46798 on relay 5f2c1a9e.\r\n"
-         b"   info 2026-03-04 14:31:03.500       gsvc   4628   3528    3      app.session - Incoming session "
-         b"request: 547911884 (Passwd)\r\n"
-         b"   info 2026-03-04 14:52:00.000       gsvc   4628   3528    3      app.session - Session closed.\r\n"),
+         b"   auth 2026-03-04 14:31:04.500       gsvc   4628   3528    3      app.session - 3: Authenticated with "
+         b"correct passphrase of profile '_unattended_access'.\r\n"
+         b"   info 2026-03-04 14:52:00.000       gsvc   4628   3528    3      app.session - Session closed by remote "
+         b"side: desk_rt_ipc_error.\r\n"),
     f"Users\\{USER}\\Downloads\\AnyDesk.exe": ("2026-03-04T13:49:55Z", b"RogueRMM test placeholder, not a program"),
     f"Users\\{USER}\\Downloads\\support_tool.exe": ("2026-03-04T13:58:30Z", b"RogueRMM test placeholder, not a program"),
     f"Users\\{USER}\\Downloads\\invitation_cp.ClientSetup.msi": ("2026-03-04T14:01:30Z", b"fictional msi"),
@@ -128,7 +134,7 @@ def _write(path: Path, data: bytes, mtime: str) -> None:
 def build_rich_host(dest: Path, layout: str = "kape") -> Path:
     sysroot = build_host(dest, layout=layout)
     for rel, (when, data) in FILES.items():
-        _write(sysroot.joinpath(*rel.split("\\")), data, when)
+        write_or_record(sysroot, rel, data, utc(when))      # executables: in memory only (virtual_files.py)
     write_hive(_amcache(), sysroot / "Windows" / "AppCompat" / "Programs" / "Amcache.hve",
                "\\??\\C:\\Windows\\AppCompat\\Programs\\Amcache.hve", COLLECTED)
     pf = sysroot / "Windows" / "Prefetch" / "RUSTDESK.EXE-1A2B3C4D.pf"

@@ -14,10 +14,10 @@ Story (UTC, 2026-03-05):
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from .hive_writer import Key, utc, write_empty_evtx, write_hive
+from .virtual_files import write_or_record
 
 HOST = "OPS-SRV02"
 ATERA_ACCOUNT = "001Q3000006abcdEFG"
@@ -112,9 +112,5 @@ def build_tools_host(dest: Path) -> Path:
     write_hive(_software(), cfg / "SOFTWARE", "SOFTWARE", COLLECTED)
     write_empty_evtx(sysroot / "Windows" / "System32" / "winevt" / "Logs" / "System.evtx")
     for rel, (when, data) in FILES.items():
-        p = sysroot.joinpath(*rel.split("\\"))
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_bytes(data)
-        t = utc(when).timestamp()
-        os.utime(p, (t, t))
+        write_or_record(sysroot, rel, data, utc(when))      # executables: in memory only (virtual_files.py)
     return sysroot

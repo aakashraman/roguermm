@@ -216,12 +216,17 @@ def test_fail_on_and_ez_csv_flag(host, tmp_path, capsys):
 
 
 def test_demo_and_fixture_files_never_look_like_programs(tmp_path):
-    """Defender quarantined a 12-byte 'MZ fictional' rustdesk.exe in the demo (Trojan:Win32/Bearfoos.A!ml, a false
-    positive). Placeholder executables are plain text, so the demo zip and the test runs stay quiet."""
-    from tests.builders import rich_host, tools_host
-    for build in (th.build_top10_host, tools_host.build_tools_host, rich_host.build_rich_host):
-        root = tmp_path / build.__name__
+    """Defender quarantined a 12-byte 'MZ fictional' rustdesk.exe in the demo (Trojan:Win32/Bearfoos.A!ml), then
+    plain-text ProgramData\\aaa.exe and Windows\\Action1\\action1_agent.exe (Bearfoos.B!ml, on name and place alone).
+    So no builder and no demo writes an executable at all: they live in memory (tests/builders/virtual_files.py)."""
+    from scripts.make_demo import main as make_demo
+    from tests.builders import anydesk_lab_host, rich_host, tools_host, virtual_files
+    builds = (th.build_top10_host, tools_host.build_tools_host, rich_host.build_rich_host,
+              anydesk_lab_host.build_anydesk_lab_host, lambda root: make_demo([str(root)]))
+    for n, build in enumerate(builds):
+        root = tmp_path / f"b{n}"
         build(root)
         for p in root.rglob("*"):
             if p.is_file():
+                assert not virtual_files.is_executable(p.name), p
                 assert not p.read_bytes()[:2] == b"MZ", p

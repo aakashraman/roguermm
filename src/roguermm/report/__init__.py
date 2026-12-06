@@ -57,9 +57,10 @@ def _detail(d) -> dict | None:
                          "extra": {k: v for k, v in c.extra.items() if v not in (None, "", [], False)},
                          "source": _src(c.source)} for c in d.controllers],
         "sessions": [{"start": iso(s.start), "end": iso(s.end), "minutes": s.minutes, "operator": s.operator,
-                      "remote": s.remote, "source": _src(s.source)} for s in d.sessions],
-        "commands": [{"ts": iso(c.ts), "text": c.text, "length": c.length, "via": c.via, "source": _src(c.source)}
-                     for c in d.commands],
+                      "remote": s.remote, "auth": s.auth, "direction": s.direction, "source": _src(s.source)}
+                     for s in d.sessions],
+        "commands": [{"ts": iso(c.ts), "text": c.text, "length": c.length, "via": c.via, "kind": c.kind,
+                      "source": _src(c.source)} for c in d.commands],
         "transfers": [{"ts": iso(t.ts), "action": t.action, "files": t.files, "direction": t.direction,
                        "source": _src(t.source)} for t in d.transfers],
         "settings": d.settings,

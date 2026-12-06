@@ -48,6 +48,7 @@ class Command:
     via: str                        # e.g. "run script", "event 200"
     length: int | None = None
     source: SourceRef | None = None
+    kind: str = "operator"          # operator: typed through the tool; config: a local command that set the tool up
 
 
 @dataclass
@@ -66,6 +67,7 @@ class ToolDetail:
     commands: list[Command] = field(default_factory=list)
     transfers: list[Transfer] = field(default_factory=list)
     settings: dict[str, str] = field(default_factory=dict)        # notable config values
+    settings_source: dict[str, SourceRef] = field(default_factory=dict)   # where a setting was read, when known
     persistence: list[tuple[str, SourceRef]] = field(default_factory=list)   # extra persistence spots
     versions: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)

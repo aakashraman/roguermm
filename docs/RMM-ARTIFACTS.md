@@ -9,7 +9,7 @@ vendor documentation and DFIR write-ups (sources listed per tool).
 
 * **V**: verified in at least one primary source (vendor docs, source code, CISA, or a detailed DFIR write-up).
 * **U**: unverified (single weak source or memory). **Lab-test before a parser relies on it.**
-* **Lab**: confirmed in our own lab. None yet.
+* **Lab**: confirmed in our own lab (`docs/LAB-VALIDATION.md`). So far: AnyDesk 9.8.5 (round 1, 2026-12-06).
 
 Parser rule: a parser may only *rely* on V or Lab fields. U fields are read opportunistically and
 reported as "unconfirmed format".
@@ -130,19 +130,32 @@ modified client can suppress events.
 
 ## Tier 1: deep parsers
 
-### AnyDesk (V: course notes, SANS poster, inversecos, Synacktiv)
+### AnyDesk (Lab: 9.8.5, round 1, 2026-12-06; V: course notes, SANS poster, inversecos, Synacktiv)
 | Item | Installed | Portable |
 |---|---|---|
 | Binary | `%ProgramFiles(x86)%\AnyDesk\AnyDesk.exe` | Anywhere (often Downloads) |
-| Service | `AnyDesk`, ImagePath `"...AnyDesk.exe" --service`, Start=2 | none |
+| Service | `AnyDesk`, DisplayName `AnyDesk Service`, ImagePath `"...AnyDesk.exe" --service`, Start=2 (Lab) | none |
 | Config | `%ProgramData%\AnyDesk\service.conf`, `system.conf` | `%APPDATA%\AnyDesk\user.conf`, `system.conf` |
-| Operational log | `%ProgramData%\AnyDesk\ad_svc.trace` | `%APPDATA%\AnyDesk\ad.trace` |
+| Operational log | `%ProgramData%\AnyDesk\ad_svc.trace` (Lab) | `%APPDATA%\AnyDesk\ad.trace` (Lab) |
 | Incoming sessions | `connection_trace.txt` (both locations): time, auth type **User / Passwd / Token**, remote ID, alias | same |
-| File transfers | `file_transfer_trace.txt` (upload = from the endpoint, download = to the endpoint), plus `ad.trace` | same |
+| File transfers | `file_transfer_trace.txt` (upload = from the endpoint, download = to the endpoint; Lab) | same |
 | Chat | `%APPDATA%\AnyDesk\chat\*.txt` | same |
 | Also | `C:\Windows\SysWOW64\config\systemprofile\AppData\Roaming\AnyDesk\` | |
+* **Formats seen in the lab (9.8.5, Lab):**
+  * `connection_trace.txt` and `file_transfer_trace.txt` are UTF-16LE **without a BOM**, minutes only:
+    `Incoming \t2026-12-06, 02:47 \tUser \t<id> \t<id>`.
+  * Transfers carry the quoted file name only, no path, with a start and a finish line:
+    `File Manager\t<date>, <HH:MM>\tstart|finish\tupload|download\t'<name>' (~<n> B out of <n> B)`.
+  * `ad_svc.trace` gives the seconds: `Accepting from <id>.`, `Logged in from <ip>:<port> on relay <id>.` (the
+    participant's IP), `Authenticated by local user.` or `Authenticated with correct passphrase of profile
+    '_unattended_access'.`, `Session closed locally|by remote side: ...`, `* Version 9.8.5 (...)`.
+  * `External address: <ip>` in `ad_svc.trace` is **the endpoint's own public IP**, not the operator's.
+  * `ad.trace`: `Incoming session request: - (<id>)` then `Remote version: <x.y.z>` (the operator's client).
 * **Controller:** remote AnyDesk ID plus alias from connection_trace; remote IP and relay from the trace logs.
-* **Unattended:** password hash in service.conf or system.conf (`ad.anynet.pwd_hash`, `pwd_salt`); 4688 `--set-password`.
+* **Unattended:** stored twice in 9.8.5 (Lab): `ad.anynet.pwd_hash` / `pwd_salt` in service.conf, and
+  `ad.security.permission_profiles._unattended_access.pwd` / `.salt` in system.conf. 4688 shows the attacker
+  pattern `cmd /c "echo <pw> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password"`: the password is in
+  the parent cmd's command line.
 * **Events:** 7045 service install; 4688 install and `--set-password` command lines.
 
 ### TeamViewer (V: course notes, SANS poster)
