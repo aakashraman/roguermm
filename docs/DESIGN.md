@@ -294,6 +294,7 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 | RR-H04 | Known attacker tooling moved through the RMM (rclone, MEGA, ngrok, netscan, PsExec, mimikatz, WebBrowserPassView, HideUL, fake PIN prompt...) | T1105, T1588.002 |
 | RR-H05 | Files pulled from the endpoint (upload direction), sized by SRUM if available | T1041 |
 | RR-H06 | Session from an unknown remote ID or IP, outside business hours, or unusually long | T1219.002 |
+| RR-H08 | Hands-on programs (whoami, net, nltest, cmd, powershell...) whose Prefetch run time falls inside an incoming session: likely, since Prefetch says when, not who (lab round 2) | T1033, T1059, T1082... |
 
 ### Stealth and defence impairment
 | ID | Hunt | ATT&CK |

@@ -160,6 +160,13 @@ Details and the trace lines are in `docs/RMM-ARTIFACTS.md` (AnyDesk).
 - `Connections_incoming.txt` times: do they match the journal (UTC)? Is the column order unchanged?
 - Log file phrases for transfers ("Download from", "Send file") in the current version.
 
+**Answered (15.84.6, 2026-12-06).** `Connections_incoming.txt` columns are unchanged, and the times are UTC and
+match the journal (the VM runs on UTC). The transfer phrases changed: 15.84 writes `Receiving file` /
+`LogReceiveFileFinished` (in) and `Send file <n> (<name>)` / `LogSendFileFinished` (out). The operator's
+address is in `punch received a=` (a Kali VM on the same LAN). The other IPs are TeamViewer's servers.
+`whoami` is not logged by TeamViewer; Prefetch puts it inside the session. Formats are in
+`docs/RMM-ARTIFACTS.md` (TeamViewer). No account was signed in, so no e-mail.
+
 ### Round 3: RustDesk (free)
 
 **Do**
@@ -358,7 +365,7 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 |---|---|---|---|---|---|
 | 0 | Baseline (no RMM) | 2026-12-05 | n/a | False positives found on a clean VM | ZeroTier hidden MSI not RR-S01; Defender EcsConfigs 5007 not RR-S03; one clear-all = one RR-S04; winpty-agent weak; nested playbook folders merged |
 | 1 | AnyDesk 9.8.5 | 2026-12-06 | All shown after fixes | Both (see round 1) | Echoed password leaked into reports; transfers not read (UTF-16 no BOM, new line format); endpoint's own IP shown as attacker and block target; local --set-password shown as operator commands (RR-H02); "AnyDesk ( service)"; false "no log files" gap; sessions without seconds or auth; dirty Amcache now replayed from .LOG1/.LOG2 |
-| 2 | TeamViewer | | | | |
+| 2 | TeamViewer 15.84.6 | 2026-12-06 | All shown after fixes (no account e-mail: not signed in) | Both (see round 2) | 15.x transfers not read; TeamViewer's servers became controllers and block targets; the operator's private IP (UDP punch) was dropped; first seen was the vendor build time; whoami in the session not linked (new RR-H08) |
 | 3 | RustDesk | | | | |
 | 4 | Action1 | | | | |
 | 5 | ScreenConnect | | | | |

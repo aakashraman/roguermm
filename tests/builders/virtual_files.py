@@ -14,7 +14,7 @@ from pathlib import Path
 
 EXECUTABLE = (".exe", ".dll", ".scr", ".msi", ".com")
 
-_BY_SYSROOT: dict[str, list[tuple[str, datetime, int]]] = {}     # resolved system root -> (rel path, time, size)
+_BY_SYSROOT: dict[str, list[tuple]] = {}     # resolved system root -> (rel path, modified, size, created)
 
 
 def is_executable(rel: str) -> bool:
@@ -25,9 +25,10 @@ def _key(sysroot) -> str:
     return os.path.normcase(str(Path(sysroot).resolve()))
 
 
-def record(sysroot: Path, rel: str, when: datetime, size: int) -> None:
-    """Remember rel (a path under the system root, backslashes) as a file of that size, created and changed at when."""
-    _BY_SYSROOT.setdefault(_key(sysroot), []).append((rel, when, size))
+def record(sysroot: Path, rel: str, when: datetime, size: int, created: datetime | None = None) -> None:
+    """Remember rel (a path under the system root, backslashes) as a file of that size, changed at when and created
+    at created (default: when). An installed file is created at install time but keeps the vendor's build time."""
+    _BY_SYSROOT.setdefault(_key(sysroot), []).append((rel, when, size, created or when))
 
 
 def entries(sysroot, rel_of) -> list:
@@ -36,8 +37,8 @@ def entries(sysroot, rel_of) -> list:
     if not sysroot:
         return []
     out = []
-    for rel, when, size in _BY_SYSROOT.get(_key(sysroot), []):
-        out.append(FileEntry(path="C:\\" + rel, size=size, created=when, modified=when, zone_url=None,
+    for rel, when, size, created in _BY_SYSROOT.get(_key(sysroot), []):
+        out.append(FileEntry(path="C:\\" + rel, size=size, created=created, modified=when, zone_url=None,
                              source=SourceRef(rel_of(os.path.join(str(sysroot), *rel.split("\\"))))))
     return out
 

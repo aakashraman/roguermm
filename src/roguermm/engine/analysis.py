@@ -17,7 +17,7 @@ from ..util import basename, iso
 from .. import parsers
 from . import commands as cmds
 from . import logmine
-from .detail_hunts import detail_hunts
+from .detail_hunts import detail_hunts, session_programs
 from .detect import RmmInstance, detect
 from .hunts import SEV_ORDER, Finding, remote_tech, run_hunts
 
@@ -52,6 +52,7 @@ def analyze(ev: Evidence, allowlist: Allowlist | None = None) -> Analysis:
         if fn:
             try:
                 i.detail = fn(ev, i)
+                i.detail.commands += session_programs(ev, i.detail)
             except Exception as exc:                 # a parser bug must not cost the generic analysis
                 ev.warnings.append(f"{i.tool.name} parser: {type(exc).__name__}: {exc}")
         if allowlist is not None:
@@ -431,7 +432,7 @@ def build_pivots(instances, mined) -> list[dict]:
             elif c.kind == "relay-ip":
                 add("ip", c.value, i, f"address the relay {c.extra.get('host')} resolved to")
             elif c.kind == "remote-ip":
-                add("ip", c.value, i, "remote participant address in the tool's log")
+                add("ip", c.value, i, c.extra.get("what") or "remote participant address in the tool's log")
             elif c.kind == "remote-id":
                 add("remote id", c.value, i, f"{i.tool.name} ID that connected: search other hosts' logs for it")
             elif c.kind == "account":

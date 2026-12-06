@@ -35,6 +35,44 @@ COMMAND_TECHNIQUES = [
 SUSPICIOUS_PROPERTY = re.compile(r"exploit|crypto|hack|pwn|test|victim|target|bot|^x+$|^\W*$", re.I)
 
 
+# programs an operator runs by hand (discovery, shells, admin and impact tools): a Prefetch run time inside a remote
+# session links them to it. Background programs (svchost, Defender, search) are left out: they run in any window.
+HANDS_ON = {
+    "whoami": "T1033", "quser": "T1033", "query": "T1033", "qwinsta": "T1033",
+    "net": "T1087", "net1": "T1087", "nltest": "T1482", "dsquery": "T1087.002", "adfind": "T1087.002",
+    "ipconfig": "T1016", "arp": "T1016", "route": "T1016", "nslookup": "T1016", "netstat": "T1049",
+    "systeminfo": "T1082", "hostname": "T1082", "tasklist": "T1057", "klist": "T1558", "cmdkey": "T1555",
+    "cmd": "T1059.003", "powershell": "T1059.001", "pwsh": "T1059.001", "wmic": "T1047", "reg": "T1012",
+    "sc": "T1543.003", "schtasks": "T1053.005", "certutil": "T1105", "bitsadmin": "T1197", "curl": "T1105",
+    "mshta": "T1218.005", "vssadmin": "T1490", "wbadmin": "T1490", "bcdedit": "T1490", "wevtutil": "T1685.005",
+    "psexec": "T1569.002", "psexec64": "T1569.002", "taskmgr": "T1057", "regedit": "T1012", "mmc": "T1112",
+}
+SESSION_SLACK_S = 60                # Prefetch writes its run time a few seconds after the start
+
+
+def session_programs(ev, d) -> list:
+    """Hands-on programs whose Prefetch run time falls inside one of the tool's incoming sessions (lab round 2:
+    whoami.exe ran 20:13:15 in a TeamViewer session; TeamViewer logs no commands). Prefetch says when, not who: the
+    finding is 'likely', not confirmed."""
+    from datetime import timedelta
+
+    from ..parsers import Command
+    sessions = [s for s in d.sessions if s.start and s.direction == "incoming"]
+    out = []
+    for p in ev.prefetch:
+        name = (p.exe or "").lower().rsplit(".", 1)[0]
+        if name not in HANDS_ON:
+            continue
+        for run in p.last_runs:
+            s = next((s for s in sessions if s.start <= run <= (s.end or s.start) + timedelta(seconds=SESSION_SLACK_S)),
+                     None)
+            if s:
+                out.append(Command(ts=run, text=f"{p.exe.lower()} ran (Prefetch, run count {p.run_count})",
+                                   via=f"Prefetch run time inside the session from {s.remote or s.operator or '?'}",
+                                   source=p.source, kind="session-program"))
+    return sorted(out, key=lambda c: c.ts)
+
+
 def command_techniques(text: str) -> list[str]:
     out = []
     for rx, tid in COMMAND_TECHNIQUES:
@@ -169,6 +207,16 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
                                "The event log records only the command length; look for the matching run scripts "
                                "and 4688 / PowerShell events at the same times.", only_len[0].ts, [inst.key],
                                [(f"command of length {c.length}", c.source) for c in only_len[:6]]))
+        progs = [c for c in d.commands if c.kind == "session-program"]
+        if progs:
+            names = sorted({c.text.split(" ", 1)[0] for c in progs})
+            techs = sorted({HANDS_ON[n.rsplit(".", 1)[0]] for n in names})
+            out.append(Finding("RR-H08", f"{len(names)} hands-on program(s) ran during a {inst.name} session: "
+                               + ", ".join(names[:6]), "high" if len(names) > 1 else "medium", "likely", techs,
+                               "Prefetch run times inside the remote session. Prefetch records when a program ran, "
+                               "not who ran it: confirm with 4688, Sysmon or PowerShell logs, or with the operator's "
+                               "screen recording if the tool keeps one.", progs[0].ts, [inst.key],
+                               [(f"{iso(c.ts)} {c.text}; {c.via}", c.source) for c in progs[:6]]))
         ran = [t for t in d.transfers if t.action.lower().startswith("run")]
         if ran:
             out.append(Finding("RR-H05", f"Operator pushed and ran {len(ran)} file(s) through {inst.tool.name}",

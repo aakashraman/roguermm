@@ -109,11 +109,15 @@ def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: boo
             xfers = d.get("transfers", [])
             if cmds or xfers or d.get("sessions"):
                 n_op = sum(1 for c in d.get("commands", []) if c.get("kind", "operator") == "operator")
+                n_prog = sum(1 for c in d.get("commands", []) if c.get("kind") == "session-program")
                 con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands {n_op}, "
-                          f"files {len(xfers)}" + (" [dim](times UTC)[/dim]" if cmds or xfers else ""), highlight=False)
+                          + (f"programs in sessions {n_prog}, " if n_prog else "")
+                          + f"files {len(xfers)}" + (" [dim](times UTC)[/dim]" if cmds or xfers else ""),
+                          highlight=False)
                 for c in cmds[:4]:
                     first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
-                    tag = "" if c.get("kind", "operator") == "operator" else "(config) "
+                    tag = {"operator": "", "session-program": "(in session) "}.get(c.get("kind", "operator"),
+                                                                                  "(config) ")
                     con.print(f"  {_t(c['ts'])[5:16]}  > {tag}{first}", style="cyan", highlight=False, markup=False)
                 for t in xfers[:4]:
                     way = {"to_endpoint": "IN ", "from_endpoint": "OUT"}.get(t["direction"], "?  ")

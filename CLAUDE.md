@@ -71,6 +71,14 @@ cli.py        triage | catalog | kb | attack
   lines carry the quoted name only and minutes (`File Manager\t2026-12-06, 03:11\tfinish\tdownload\t'x' (~569 B
   out of 569 B)`); download = into the endpoint. ad_svc.trace "External address" is the ENDPOINT'S OWN public IP,
   never a controller or block target; "Logged in from <ip>" is the participant's.
+- TeamViewer 15.84 (lab round 2): transfers are `Receiving file` / `LogReceiveFileFinished` and `Send file <n>
+  (<name>)` / `LogSendFileFinished`. IPs on 5938 (`Connecting to endpoint`, KeepAlive, `Router: ...
+  IP-address=`) are TEAMVIEWER'S SERVERS, never controllers or block targets. The operator's IP is `punch
+  received a=` and may be private (keep it). The Connections_incoming display name can be a real person's name:
+  never copy lab values into fixtures.
+- First seen of a file is its created time when modified < created <= the host's last event or Prefetch run
+  (installed files keep the vendor's build time). A created time after that comes from the copy: use the earlier
+  time (`detect.file_time`).
 - `echo <pw> | "<quoted path with spaces>" --set-password` leaked the password once: `_ECHO_PIPE_RE` must allow a
   quoted path. Local `--set-password` runs are `Command(kind="config")` (RR-P05), not operator commands (RR-H02).
 - Bash heredocs in this shell halve backslashes (`\\n` arrives as `\n`): write Python patch scripts with the Write

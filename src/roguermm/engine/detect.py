@@ -187,10 +187,29 @@ def _hits_for_path(tool, kind, path, ts, summary, source, record, command=None) 
     return None
 
 
+def evidence_end(ev: Evidence) -> datetime | None:
+    """The latest time the host itself recorded (events, Prefetch runs): a file created after it was created by the
+    collection or the copy, not on the host."""
+    ts = [e.ts for e in ev.events if e.ts] + [p.last_runs[0] for p in ev.prefetch if p.last_runs]
+    return max(ts) if ts else None
+
+
+def file_time(f, horizon: datetime | None) -> datetime | None:
+    """When a file appeared on this host. An installed or copied file keeps the vendor's modified time (TeamViewer
+    15.84: four days before the install, lab round 2) and gets a new created time: use the created time when it falls
+    inside the host's own timeline. A created time after everything the host recorded is the collection copy's (a zip
+    keeps none): then the earlier of the two."""
+    c, m = f.created, f.modified
+    if c and m and m < c and horizon and c <= horizon:
+        return c
+    return min((x for x in (c, m) if x), default=None)
+
+
 def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[Hit]:
     tools = tools or catalog.tools()
     hits: list[Hit] = []
     add = hits.append
+    horizon = evidence_end(ev)
 
     for t in tools:
         # services: name, ImagePath regex, exe path / name
@@ -250,8 +269,7 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
             if h:
                 add(h)
         for f in ev.files:
-            # earliest of created / modified: a copied file keeps its modified time but gets a new created time
-            fts = min((x for x in (f.created, f.modified) if x), default=None)
+            fts = file_time(f, horizon)
             if t.artifact_globs and any(fnmatch.fnmatchcase(basename(f.path).lower(), g) for g in t.artifact_globs):
                 add(Hit(t.id, "file", "strong", fts, f"{t.name} config file {f.path}", f.source, f.path, None, f))
                 continue

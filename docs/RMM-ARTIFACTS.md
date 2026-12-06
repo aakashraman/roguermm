@@ -9,7 +9,8 @@ vendor documentation and DFIR write-ups (sources listed per tool).
 
 * **V**: verified in at least one primary source (vendor docs, source code, CISA, or a detailed DFIR write-up).
 * **U**: unverified (single weak source or memory). **Lab-test before a parser relies on it.**
-* **Lab**: confirmed in our own lab (`docs/LAB-VALIDATION.md`). So far: AnyDesk 9.8.5 (round 1, 2026-12-06).
+* **Lab**: confirmed in our own lab (`docs/LAB-VALIDATION.md`). So far: AnyDesk 9.8.5 (round 1, 2026-12-06),
+  TeamViewer 15.84.6 (round 2, 2026-12-06).
 
 Parser rule: a parser may only *rely* on V or Lab fields. U fields are read opportunistically and
 reported as "unconfirmed format".
@@ -158,18 +159,34 @@ modified client can suppress events.
   the parent cmd's command line.
 * **Events:** 7045 service install; 4688 install and `--set-password` command lines.
 
-### TeamViewer (V: course notes, SANS poster)
+### TeamViewer (Lab: 15.84.6, round 2, 2026-12-06; V: course notes, SANS poster)
 | Item | Location |
 |---|---|
 | Install | `%ProgramFiles%\TeamViewer\` or `%ProgramFiles(x86)%\TeamViewer\` |
-| Service | `HKLM\SYSTEM\CurrentControlSet\Services\TeamViewer` -> `TeamViewer_Service.exe` |
-| Config | `HKLM\SOFTWARE\TeamViewer` (local ClientID, install data) |
+| Service | `HKLM\SYSTEM\CurrentControlSet\Services\TeamViewer` -> `TeamViewer_Service.exe`, auto, LocalSystem (Lab: "Start TeamViewer with Windows") |
+| Config | `HKLM\SOFTWARE\TeamViewer` (local ClientID, Version; Lab) |
 | Install log | `%TEMP%\TeamViewer\TV<version>Install.log` |
-| Main log | `TeamViewer<ver>_Logfile.log` (+ `_OLD`): auth, remote IDs, account e-mail (LoginService), IPs, transfers ("Download from" = to the endpoint, "Send file" = from the endpoint) |
-| Incoming sessions | `Connections_incoming.txt`: remote ID, remote name, start and end (UTC), user, type, GUID |
+| Main log | `%ProgramFiles%\TeamViewer\TeamViewer<ver>_Logfile.log` (+ `_OLD`): account e-mail (LoginService), the operator's IP on a direct session, TeamViewer's servers, transfers (formats below; Lab) |
+| Incoming sessions | `%ProgramFiles%\TeamViewer\Connections_incoming.txt`: remote ID, remote display name, start and end (`dd-MM-yyyy HH:mm:ss`, UTC on a UTC host), local user, type (`RemoteControl`), GUID (Lab) |
 | Outgoing | `%APPDATA%\TeamViewer\Connections.txt` |
 | Network | `TVNetwork.log` |
 | MRU | `%APPDATA%\TeamViewer\MRU\RemoteSupport\*` |
+
+* **Formats seen in the lab (15.84.6, Lab):**
+  * Into the endpoint: `HandleIncomingTransferNewFile: Receiving file "C:\...\x.txt"`, then
+    `LogReceiveFileFinished: sourcePath: "x.txt", targetPath: "C:\...\x.txt"`.
+  * Out of the endpoint: `SendFilesToParticipant::Send: Send file 0 (x.txt)`, then
+    `LogSendFileFinished: sourcePath: "C:\...\x.txt"`. The old "Download from" / "Send file <path>" phrases were not seen.
+  * Operator's address (direct session only): `UDPv4: punch received a=<ip>:<port>`, then `TraceRoute to <ip>`.
+    A relayed session shows only TeamViewer's router.
+  * TeamViewer's servers (never the operator): `Connecting to endpoint <ip>:5938`, `KeepAlive-Connection initialized ... (IP: <ip>)`,
+    `proxy -- IP <ip>`, `Router: ID=<n>, IP-address="<ip>"`.
+  * This endpoint: `IP: <ip>` in the log header.
+  * The remote display name in Connections_incoming.txt is whatever the operator set: in the lab it was a
+    real person's name. Treat it as personal data.
+  * Installed files keep TeamViewer's build time as their modified time (4 days before the install); the
+    created time is the install.
+  * No commands are logged. Prefetch run times inside the session are the only link (RR-H08).
 
 ### Atera (V: course notes)
 | Item | Location |

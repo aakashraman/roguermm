@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased: lab round 2 (TeamViewer 15.84.6)
+
+TeamViewer is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real
+formats (`tests/builders/teamviewer_lab_host.py`, `test_lab_round2_teamviewer.py`).
+
+- **TeamViewer 15.x transfers are read:** 15.84 logs `Receiving file "<path>"` / `LogReceiveFileFinished` (into the
+  endpoint) and `Send file <n> (<name>)` / `LogSendFileFinished: sourcePath` (out of it). Start and finish lines
+  are paired ("received finished", "sent finished", or "started, not finished"). RR-H05 / RR-H07 fire.
+- **TeamViewer's own servers are not the attacker:** the routers and keepalive servers on 5938 were 6 "remote-ip"
+  controllers, the Block list, the pivots and the fleet hunts. Blocking them breaks every TeamViewer user. They
+  are now listed as `teamviewer_servers` with a note, never as block targets.
+- **The operator's IP comes from the UDP punch:** `punch received a=<ip>:<port>` is the operator's own address on
+  a direct session. Private addresses are no longer dropped: a LAN operator gets a note (inside this network, a
+  VPN or another host here). When there is no punch, a note says the session was relayed.
+- **First seen is the install, not the vendor's build time:** installed files keep the vendor's modified time
+  (TeamViewer: four days before the install) and get a new created time. The created time is used when it falls
+  inside the host's own timeline (events, Prefetch). A created time after all of that comes from the copy, so the
+  earlier time is kept, as before.
+- **New RR-H08: hands-on programs run during a session.** TeamViewer logs no commands. Prefetch run times of
+  discovery tools, shells and admin tools (whoami, net, nltest, cmd, powershell...) that fall inside an incoming
+  session are linked to it, as "likely": Prefetch says when, not who. Background programs are never linked. The
+  console shows them as "(in session)".
+
 ## Unreleased: lab rounds 0 and 1 (clean VM, AnyDesk 9.8.5)
 
 AnyDesk is now Lab-confirmed. Every bug below is a regression test on a fictional host that copies the real
