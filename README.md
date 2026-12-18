@@ -1,13 +1,24 @@
 # RogueRMM
 
+```
+    ____                         ____  __  _____  ___
+   / __ \____  ____ ___  _____  / __ \/  |/  /  |/  /
+  / /_/ / __ \/ __ `/ / / / _ \/ /_/ / /|_/ / /|_/ /
+ / _, _/ /_/ / /_/ / /_/ /  __/ _, _/ /  / / /  / /
+/_/ |_|\____/\__, /\__,_/\___/_/ |_/_/  /_/_/  /_/
+            /____/
+   RMM threat hunting & incident response
+```
+
 **RogueRMM: Threat Hunting & Incident Response for Abused RMM Tools**
 
 Attackers love remote monitoring and management (RMM) tools such as ScreenConnect, AnyDesk, NetSupport and
 MeshAgent: they are signed, trusted and give full remote control. RogueRMM takes one Windows host's evidence and
 tells you, in one run:
 
-- **Which RMM tools are (or were) on the host**, installed or portable, running or removed. That covers all 358
-  tools in the LOLRMM catalog.
+- **Which RMM tools are (or were) on the host**, installed or portable, running or removed. 12 tools are parsed in
+  depth; 345 more from the LOLRMM catalog are matched from LOLRMM's own artifact data (see
+  [Supported RMM tools](#supported-rmm-tools)).
 - **Who controls them:** the relay, server, tenant, account or remote ID behind each tool.
 - **What the operator did:** sessions, commands, file transfers, with the exact artifact for each.
 - **How it maps to MITRE ATT&CK** (pinned to 20.1).
@@ -16,6 +27,14 @@ tells you, in one run:
 
 It is **read-only**. RogueRMM never changes the evidence, never runs the playbook commands it prints, and makes no
 network calls.
+
+How it works, stage by stage, with a worked example: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
+## Demo
+
+A run on the fictional demo host FIN-WS11 that ships with the release (3:46, no audio):
+
+https://github.com/user-attachments/assets/b25fc299-c6e9-4a26-afea-a37e4eb8427d
 
 > **Status: v1.0.0.** Dedicated parsers for the 12 most abused RMMs (list below); every other LOLRMM tool gets the
 > generic analysis. Five of the 12 have been checked against real installs in a lab; the rest are built from vendor
@@ -140,7 +159,7 @@ techniques and the exact evidence: file, registry key or event record. The full 
 ```text
 roguermm triage   --root <evidence> [options]   analyse one host
 roguermm catalog  [info | search <text> | update]  the RMM tool catalog
-roguermm kb       [list | validate]             the curated knowledge base (the 11 deep-parsed tools)
+roguermm kb       [list | validate]             the curated knowledge base (the 12 deep-parsed tools)
 roguermm attack   <technique id>...             look up / validate ATT&CK IDs
 roguermm --version | -h
 ```
@@ -283,7 +302,14 @@ tools:
 |---|---|---|
 | **Full** (dedicated parser) | ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1, PDQ Deploy | Everything below, plus the controller, sessions, operator commands, file transfers, hidden-UI settings and extra persistence from each tool's own artifacts |
 | **Standard** | LOLRMM tools with known log files | Detection, hunts, story, ATT&CK, playbook, plus the interesting lines mined from the tool's logs (IPs, e-mails, sessions) |
-| **Generic** | Every other LOLRMM tool (358 in all) | Detection from services, installs, executables, Prefetch, Amcache, Run keys, tasks, files and events; all generic hunts; story, ATT&CK and playbook |
+| **Generic** | Every other LOLRMM tool (357 loaded from the 358-entry snapshot; the built-in RDP client is excluded) | Detection from services, installs, executables, Prefetch, Amcache, Run keys, tasks, files and events; all generic hunts; story, ATT&CK and playbook |
+
+How much of this is tested: the 12 Full tools have tool-specific tests on fictional hosts, and 5 of them (AnyDesk,
+TeamViewer, RustDesk, Action1, MeshCentral) were validated against real installs in a lab. Standard and Generic
+tools are matched with the executable names, install paths, service names and domains that LOLRMM publishes for
+them; the matching engine is tested, but these tools are not tested one by one. 321 tools have host artifacts in
+LOLRMM; 36 are listed only by domain (web consoles), so they show up only when DNS records (Sysmon 22) are
+collected. Run `roguermm catalog info` for the current numbers.
 
 The 12 Full tools are the most abused RMMs in current reporting (Huntress, Red Canary, CISA AA25-163A and
 ransomware cases). Per-tool artifact notes: [docs/RMM-ARTIFACTS.md](docs/RMM-ARTIFACTS.md).
@@ -338,7 +364,7 @@ every documented result. Add `-TestWheel` to also install the wheel into a fresh
 its dependencies from PyPI.
 
 Tests build fictional hosts (documentation-range IPs, `example.*` domains) with real registry hives and files. Design
-and hunt catalogue: [docs/DESIGN.md](docs/DESIGN.md). Knowledge-base format: [docs/KNOWLEDGE-BASE.md](docs/KNOWLEDGE-BASE.md).
+and hunt catalogue: [docs/DESIGN.md](docs/DESIGN.md). How the pipeline works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md). Knowledge-base format: [docs/KNOWLEDGE-BASE.md](docs/KNOWLEDGE-BASE.md).
 Lab validation of the parsers on real installs: [docs/LAB-VALIDATION.md](docs/LAB-VALIDATION.md).
 Changes: [CHANGELOG.md](CHANGELOG.md).
 
