@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased: lab round 11 (MeshCentral agent build 2026-Feb-15)
+## 1.0.0 (2026-12-18)
+
+First public release. Twelve RMM tools have dedicated parsers (ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera,
+Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1, PDQ Deploy); all 358 LOLRMM
+tools get the generic engine. AnyDesk, TeamViewer, RustDesk, Action1 and MeshCentral were checked against real
+installs in lab rounds 0-4 and 11; the changes those rounds drove are below, newest first.
+
+### Lab round 11 (MeshCentral agent build 2026-Feb-15)
 
 - **Shell labels:** TaskScheduler 106 is logged before 4698 and names the machine account that registered the task,
   so both shells read "User Shell as <machine account>". 4698's UserId now wins; without 4698, the shell process's
@@ -14,7 +21,7 @@
   FirewallRules, one finding per tool. MeshAgent `-fullinstall` adds one; re-triage also found AnyDesk's,
   TeamViewer's, RustDesk's and ZeroTier's in rounds 0-4 (no other finding changed).
 
-## Unreleased: PDQ Deploy and MeshCentral shells
+### PDQ Deploy and MeshCentral shells
 
 Built from public sources (PDQ docs, CISA AA25-071A, The DFIR Report, MeshCentral docs, Wazuh), on fictional hosts
 (`tests/builders/mesh_pdq_hosts.py`, `test_mesh_pdq.py`). Not lab-tested yet: rounds 11 and 13 in
@@ -39,7 +46,7 @@ Built from public sources (PDQ docs, CISA AA25-071A, The DFIR Report, MeshCentra
 - 5140 (ADMIN$) is now loaded; 5145 is not (too many records on a file server). The file index walks
   `C:\Windows\AdminArsenal`.
 
-## Unreleased: lab round 4 (Action1 agent 6.1)
+### Lab round 4 (Action1 agent 6.1)
 
 Action1 is now Lab-confirmed for install, tenant and the agent's own activity. The console script and software
 push could not run (the account needed verification): that part is replayed from the same formats. Each bug below
@@ -63,7 +70,7 @@ is a regression test on a fictional host that copies the real formats (`tests/bu
 - **Install token redacted:** `action1_agent.exe inst_token:<base64>` (an enrolment token) is masked in every
   output. The agent's `PrivateKey`, in the same registry key as CustomerId, is never read out.
 
-## Unreleased: lab round 3 (RustDesk 1.5.3)
+### Lab round 3 (RustDesk 1.5.3)
 
 RustDesk is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real
 formats (`tests/builders/rustdesk_lab_host.py`, `test_lab_round3_rustdesk.py`).
@@ -93,7 +100,7 @@ formats (`tests/builders/rustdesk_lab_host.py`, `test_lab_round3_rustdesk.py`).
 - **RR-H08 slack cut to 5 s:** Prefetch's run time is the launch time to the second. 60 s caught the responder's
   own collection (reg, wevtutil), which started 10 s after the operator left.
 
-## Unreleased: lab round 2 (TeamViewer 15.84.6)
+### Lab round 2 (TeamViewer 15.84.6)
 
 TeamViewer is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real
 formats (`tests/builders/teamviewer_lab_host.py`, `test_lab_round2_teamviewer.py`).
@@ -116,7 +123,7 @@ formats (`tests/builders/teamviewer_lab_host.py`, `test_lab_round2_teamviewer.py
   session are linked to it, as "likely": Prefetch says when, not who. Background programs are never linked. The
   console shows them as "(in session)".
 
-## Unreleased: lab rounds 0 and 1 (clean VM, AnyDesk 9.8.5)
+### Lab rounds 0 and 1 (clean VM, AnyDesk 9.8.5)
 
 AnyDesk is now Lab-confirmed. Every bug below is a regression test on a fictional host that copies the real
 formats (`tests/builders/anydesk_lab_host.py`, `test_lab_round1_anydesk.py`).
@@ -148,7 +155,7 @@ formats (`tests/builders/anydesk_lab_host.py`, `test_lab_round1_anydesk.py`).
   `action1_agent.exe` placeholders on their name and folder alone (Trojan:Win32/Bearfoos.B!ml, false positives).
   They now live in memory (`tests/builders/virtual_files.py`), and a test checks every builder and the demo.
 
-## Unreleased: UTC everywhere
+### UTC everywhere
 
 - The lab runs on UTC: `docs/LAB-VALIDATION.md` sets the VM time zone to UTC (was Eastern), and the journal, the
   collection, the EZ CSVs and the reports share one clock. The plan's "Known limits" notes the trade-off: the lab
@@ -157,7 +164,7 @@ formats (`tests/builders/anydesk_lab_host.py`, `test_lab_round1_anydesk.py`).
   console's "Activity Summary (times UTC)" and tool command lines, and ISO `Z` times in the RR-P04 evidence (was a
   Python `+00:00` value).
 
-## Unreleased: lab validation plan
+### Lab validation plan
 
 - **`docs/LAB-VALIDATION.md`:** a step-by-step plan to check all 11 Full parsers against real installs on a
   throwaway VM. It has 12 rounds (one tool per round, plus a daisy-chain round), each listing what to do, what
@@ -169,7 +176,7 @@ formats (`tests/builders/anydesk_lab_host.py`, `test_lab_round1_anydesk.py`).
   - Prefetch, Tasks, Temp, and only the RMM vendor folders
   - `collection.txt`, which records what was copied and when (UTC)
 
-## Unreleased: phase 5 part 2, standalone exe
+### Phase 5 part 2, standalone exe
 
 - **`scripts\build_release.ps1`** writes `dist\`. It runs the test suite, then builds:
   - the wheel

@@ -1,7 +1,7 @@
 """Smoke-test a built RogueRMM (the standalone exe, or a wheel install) the way a responder would run it.
 
-    python scripts\\smoke_test.py --roguermm build\\release\\unzipped\\roguermm-0.6.0-windows-x64\\roguermm.exe ^
-        --demo build\\release\\unzipped\\roguermm-0.6.0-windows-x64\\examples\\FIN-WS11 --version 0.6.0
+    python scripts\\smoke_test.py --roguermm build\\release\\unzipped\\roguermm-1.0.0-windows-x64\\roguermm.exe ^
+        --demo build\\release\\unzipped\\roguermm-1.0.0-windows-x64\\examples\\FIN-WS11 --version 1.0.0
 
 Runs every command from a scratch folder outside the repository (so nothing is imported from the source tree) and
 checks exit codes, the documented results and the output files. Exit code 0 only if every check passes. It only runs
@@ -53,8 +53,8 @@ def main(argv=None) -> int:
     run("--version", ["--version"], [f"RogueRMM {args.version}" if args.version else "RogueRMM ", "ATT&CK 20.1"])
     run("help with banner", [], ["/____/", "RMM threat hunting & incident response", "triage"], banner=True)
     run("triage -h", ["triage", "-h"], ["--ez-csv", "--summary", "--fail-on", "exit codes"])
-    run("kb validate", ["kb", "validate"], ["knowledge base OK: 11 entries"])
-    run("catalog info", ["catalog", "info"], ["358 tools", "full 11"])
+    run("kb validate", ["kb", "validate"], ["knowledge base OK: 12 entries"])
+    run("catalog info", ["catalog", "info"], ["358 tools", "full 12"])
     run("catalog search", ["catalog", "search", "rustdesk"], ["RustDesk"])
     run("attack lookup", ["attack", "T1219.002"], ["Remote Desktop Software"])
     run("attack revoked id", ["attack", "T1562.001"], code=1)

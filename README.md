@@ -17,8 +17,9 @@ tells you, in one run:
 It is **read-only**. RogueRMM never changes the evidence, never runs the playbook commands it prints, and makes no
 network calls.
 
-> **Status: phase 5, heading for v1.0.0** (standalone exe builds; lab validation pending). Dedicated parsers for the 11 most abused RMMs (list below); every other
-> LOLRMM tool gets the generic analysis.
+> **Status: v1.0.0.** Dedicated parsers for the 12 most abused RMMs (list below); every other LOLRMM tool gets the
+> generic analysis. Five of the 12 have been checked against real installs in a lab; the rest are built from vendor
+> documentation and published research (see [Lab-tested tools](#lab-tested-tools)).
 
 ---
 
@@ -286,6 +287,23 @@ tools:
 
 The 12 Full tools are the most abused RMMs in current reporting (Huntress, Red Canary, CISA AA25-163A and
 ransomware cases). Per-tool artifact notes: [docs/RMM-ARTIFACTS.md](docs/RMM-ARTIFACTS.md).
+
+### Lab-tested tools
+
+Each Full tool was built from vendor documentation, published DFIR research and fictional test hosts. These were
+then installed on a lab VM, used the way an attacker would, collected and triaged, and every gap found was fixed:
+
+| Tool | Version tested | What the lab confirmed |
+|---|---|---|
+| AnyDesk | 9.8.5 | Service, unattended password, incoming sessions with the operator's IP, file transfers |
+| TeamViewer | 15.84.6 | Service, sessions, the operator's IP, file transfers, hands-on commands inside a session |
+| RustDesk | 1.5.3 | Service, unattended password, sessions, file transfers |
+| Action1 | agent 6.1.728.1 | Agent, tenant, cloud server, install time; the agent's built-in inventory scripts kept apart from operator scripts |
+| MeshCentral | agent build 2026-Feb-15 | Self-hosted server (.msh and registry), `-fullinstall` from a staging folder, the installing account, console shells and the commands typed in them, the agent's firewall rule |
+
+Not lab-tested yet: ScreenConnect, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport Manager and PDQ Deploy. Their
+artifact notes say which details come from a source and which are still unverified. Lab rounds for each are in
+[docs/LAB-VALIDATION.md](docs/LAB-VALIDATION.md).
 
 ---
 
