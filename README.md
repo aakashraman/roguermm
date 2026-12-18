@@ -280,11 +280,11 @@ tools:
 
 | Depth | Tools | What you get |
 |---|---|---|
-| **Full** (dedicated parser) | ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1 | Everything below, plus the controller, sessions, operator commands, file transfers, hidden-UI settings and extra persistence from each tool's own artifacts |
+| **Full** (dedicated parser) | ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent / MeshCentral, Action1, PDQ Deploy | Everything below, plus the controller, sessions, operator commands, file transfers, hidden-UI settings and extra persistence from each tool's own artifacts |
 | **Standard** | LOLRMM tools with known log files | Detection, hunts, story, ATT&CK, playbook, plus the interesting lines mined from the tool's logs (IPs, e-mails, sessions) |
 | **Generic** | Every other LOLRMM tool (358 in all) | Detection from services, installs, executables, Prefetch, Amcache, Run keys, tasks, files and events; all generic hunts; story, ATT&CK and playbook |
 
-The 11 Full tools are the most abused RMMs in current reporting (Huntress, Red Canary, CISA AA25-163A and
+The 12 Full tools are the most abused RMMs in current reporting (Huntress, Red Canary, CISA AA25-163A and
 ransomware cases). Per-tool artifact notes: [docs/RMM-ARTIFACTS.md](docs/RMM-ARTIFACTS.md).
 
 ---

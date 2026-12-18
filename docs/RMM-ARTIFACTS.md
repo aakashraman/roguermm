@@ -274,15 +274,17 @@ modified client can suppress events.
   * RustDesk ends its own helper with `cmd /c "taskkill /F /IM RuntimeBroker_rustdesk.exe"` (4688, parent RustDesk.exe).
   * A portable run first writes a full config and log set under the user's `%APPDATA%\RustDesk`.
 
-### MeshAgent / MeshCentral (V: MeshAgent source, MeshCentral docs, Microsoft 2026-09-24)
+### MeshAgent / MeshCentral (V: MeshAgent source, MeshCentral docs, Microsoft 2026-09-24, Wazuh, CISA AA25-071A; shell task U)
 | Item | Location |
 |---|---|
-| Install | `C:\Program Files\Mesh Agent\MeshAgent.exe` (often renamed) |
-| Service | "Mesh Agent" (renameable); 7045 display "Mesh Agent background service" |
-| Controller | `MeshAgent.msh` (plain text): **MeshServer=wss://host:443/agent.ashx**, MeshID, ServerID, MeshName; `MeshAgent.db` caches the same |
-| Registry | `HKLM\SOFTWARE\Open Source\<service name>` (NodeId) |
+| Install | `C:\Program Files\Mesh Agent\MeshAgent.exe` (often renamed); installed with **`<agent>.exe -fullinstall`** (4688 / Sysmon 1), often from a staging folder (`C:\Users\Public\`, Temp). The PE Product / description ("MeshCentral ... Agent") is built into the file and survives renaming, but the server owner can change it (`agentfileinfo`) |
+| Service | "Mesh Agent" (renameable with `--meshServiceName`); 7045 display "Mesh Agent background service"; runs as LocalSystem |
+| Controller | `MeshAgent.msh` (plain text): **MeshServer=wss://host:443/agent.ashx**, MeshID, ServerID, MeshName (the device group in the operator's console); `MeshAgent.db` caches the same |
+| Registry | `HKLM\SOFTWARE\Open Source\<service name>`: **MeshServerUrl** (same server: second source if the .msh was changed), NodeId |
+| Shells | Each console terminal goes through a scheduled task: the agent creates **`\MeshUserTask`** (4698), starts it and deletes it (4699) about 35 ms later (TaskScheduler 106 / 141 without 4698 auditing). The task's **UserId** is S-1-5-18 for an **Admin Shell** (SYSTEM) or the user's SID for a **User Shell**. It runs a second agent with `-b64exec <base64>`, which connects back to the agent over a `taskRedirection-<n>` named pipe and starts cmd / powershell: the shell's parent is the agent |
 | Logs | `*.log` in the install directory |
-| Abuse | Storm-2570 renames binaries and services; installed alongside Tactical RMM |
+| Network | Outbound WebSocket 80 / 443 to the server the operator runs: nothing connects in |
+| Abuse | Storm-2570 renames binaries and services; installed alongside Tactical RMM; Medusa (CISA AA25-071A) |
 
 ### Tactical RMM (V: rmmagent Go source)
 | Item | Location |
@@ -291,6 +293,20 @@ modified client can suppress events.
 | Service | `tacticalrmm`, plus "Mesh Agent" |
 | Controller | `HKLM\SOFTWARE\TacticalRMM`: **BaseURL, ApiURL**, AgentID, AgentPK, Token, MeshDir |
 | Log | `C:\Program Files\TacticalAgent\agent.log` (check-ins, scripts, commands) |
+
+### PDQ Deploy (V: PDQ docs (database, files and registry settings, target service), CISA AA25-071A, The DFIR Report 2025-02-24; audit log and console_summary formats U)
+Agentless: the console reaches each target over SMB, copies a runner into ADMIN$, runs it as a temporary service and
+deletes it. Evidence sits on two kinds of host.
+
+| Item | Location |
+|---|---|
+| Console install | `C:\Program Files (x86)\Admin Arsenal\PDQ Deploy\` (PDQDeployConsole.exe, PDQDeployService.exe); service **`PDQDeploy`** (7045 `"...\PDQDeployService.exe" service`); a console brought in by an attacker can run from anywhere (`C:\Temp` in The DFIR Report's LockBit case) |
+| Console history | `C:\ProgramData\Admin Arsenal\PDQ Deploy\Database.db` (+ `-wal`, `-shm`: copy all three): SQLite, **`Deployments`** (package, console user, console, started, finished) joined to **`DeploymentComputers`** (target, status) on DeploymentId. **Times are the console's local time.** History is purged after 30 days by default; column names change between versions |
+| Console logs | `PDQDeployAuditLog.log` (plain text: new packages with their full command, deployments; `Created` times end with the UTC offset); `console_summary.txt` (Background Service User, Run As, **License Email**) |
+| Target service | 7045 **`PDQDeployRunner-<n>`** (n is usually 1; higher when pushes overlap or an old runner was left), image `%windir%\AdminArsenal\PDQDeployRunner\service-<n>\PDQDeployRunner-<n>.exe` (stored with `%windir%`), account = the deploy user; 7036 running / stopped = how long the push ran |
+| Target source | 5145 (detailed file share) / 5140 (`ADMIN$`) / 4624 type 3 seconds before the 7045: the **console's address**. RogueRMM reads 5140 and 4624 (5145 can run to millions of records) |
+| Target process tree | `PDQDeployRunner-<n>.exe` -> `cmd.exe` (`script.cmd`) -> PDQ's PowerShell wrapper -> the package command -> its payload. The runner, its scripts and its service are deleted seconds after the push |
+| Abuse | Medusa pushed its encryptor with PDQ Deploy (CISA AA25-071A); LockBit affiliates brought their own console (The DFIR Report 2025-02-24); PDQ rotated its signing certificate in Oct 2025 after free-trial misuse |
 
 ### Action1 (Lab: agent 6.1.728.1, round 4, 2026-12-18; V: SANS ISC 33400, LOLRMM, KAPE)
 | Item | Location |

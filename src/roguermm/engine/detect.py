@@ -141,6 +141,7 @@ class RmmInstance:
         if d is not None:
             ts += [t for s in d.sessions for t in (s.start, s.end) if t]
             ts += [x.ts for x in list(d.transfers) + list(d.commands) if x.ts]
+            ts += [t for x in getattr(d, "deployments", []) for t in (x.started, x.finished) if t]
         return max(ts) if ts else None
 
     @property
@@ -286,6 +287,9 @@ def find_hits(ev: Evidence, tools: tuple[ToolSpec, ...] | None = None) -> list[H
             if h is None and a.original_name and t.match_exe(a.original_name) == "strong":
                 h = Hit(t.id, "amcache", "strong", a.last_write,
                         f"Amcache: {a.path} has OriginalFileName {a.original_name} (renamed?)", a.source, a.path, None, a)
+            if h is None and t.match_product(a.product):
+                h = Hit(t.id, "amcache", "strong", a.last_write,
+                        f"Amcache: {a.path} has Product '{a.product}' (renamed?)", a.source, a.path, None, a)
             if h:
                 add(h)
         for p in ev.prefetch:
@@ -355,6 +359,8 @@ def _event_hit(t: ToolSpec, e: EventRecord) -> Hit | None:
         if not s and orig and t.match_exe(orig) == "strong":
             s = "strong"
         if not s and t.match_image(cmd):
+            s = "strong"
+        if not s and t.match_product(edata(e, "Product")):          # Sysmon 1: the PE Product survives renaming
             s = "strong"
         if s:
             return Hit(t.id, "process", s, e.ts, f"{eid} process {image} {('[' + redact_secrets(cmd) + ']') if cmd else ''}".strip(),

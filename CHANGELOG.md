@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased: PDQ Deploy and MeshCentral shells
+
+Built from public sources (PDQ docs, CISA AA25-071A, The DFIR Report, MeshCentral docs, Wazuh), on fictional hosts
+(`tests/builders/mesh_pdq_hosts.py`, `test_mesh_pdq.py`). Not lab-tested yet: rounds 11 and 13 in
+`docs/LAB-VALIDATION.md`.
+
+- **PDQ Deploy is the 12th Full-depth tool**, read on both sides of a push:
+  - console: `Database.db` (copied with its WAL, never opened in place) gives every deployment with package,
+    console user, targets and status; console-local times are converted to UTC with the audit log's offset, or
+    the registry's ActiveTimeBias. `PDQDeployAuditLog.log` gives each package's command, `console_summary.txt` the
+    service user and the license e-mail (RR-C03 on free mail). Targets become `host` pivots.
+  - target: each 7045 `PDQDeployRunner-<n>` is a session from the console's address (5140 ADMIN$ or 4624 type 3
+    just before), as the deploy account, until the 7036 stop; the runner's process tree is the package (RR-H02).
+- **RR-H09:** this host pushed packages (high when one downloads something, the Medusa pattern). **RR-H10:** one
+  console user pushed to 10+ hosts within an hour.
+- **MeshCentral shells:** each `\MeshUserTask` (4698, or TaskScheduler 106) is a session labelled Admin Shell as
+  SYSTEM or User Shell as the user, from the task's UserId. 4699 is now loaded.
+- **MeshCentral install and server:** `-fullinstall` gives the install time and staging folder (a note when it is
+  user-writable); `HKLM\SOFTWARE\Open Source\<service>` MeshServerUrl backs up the .msh (a note when they
+  disagree).
+- **New detect key `products`:** a PE Product name (Amcache, Sysmon 1) identifies a renamed binary. MeshAgent uses
+  it ("MeshCentral ... Agent").
+- 5140 (ADMIN$) is now loaded; 5145 is not (too many records on a file server). The file index walks
+  `C:\Windows\AdminArsenal`.
+
 ## Unreleased: lab round 4 (Action1 agent 6.1)
 
 Action1 is now Lab-confirmed for install, tenant and the agent's own activity. The console script and software

@@ -71,6 +71,7 @@ class ToolSpec:
     image_regexes: list[re.Pattern] = field(default_factory=list)
     uninstall_regexes: list[re.Pattern] = field(default_factory=list)
     provider_regexes: list[re.Pattern] = field(default_factory=list)
+    product_regexes: list[re.Pattern] = field(default_factory=list)  # PE Product: survives renaming
     domains: list[str] = field(default_factory=list)
     ports: list[int] = field(default_factory=list)
     disk: list[dict] = field(default_factory=list)            # log / config files to collect and mine
@@ -130,6 +131,9 @@ class ToolSpec:
         nm = self.name.lower()
         # exact product name, or "<name> <version/edition>" for distinctive names only
         return dn == nm or (len(nm) >= 6 and nm not in _AMBIGUOUS_NAMES and re.match(re.escape(nm) + r"\b", dn) is not None)
+
+    def match_product(self, product: str | None) -> bool:
+        return bool(product) and any(rx.search(product) for rx in self.product_regexes)
 
     def match_provider(self, provider: str | None) -> bool:
         return bool(provider) and any(rx.search(provider) for rx in self.provider_regexes)
@@ -294,6 +298,7 @@ def _apply_kb(spec: ToolSpec | None, e: kb.RmmEntry, generic: set[str]) -> ToolS
     spec.image_regexes += [re.compile(p, re.I) for p in d.get("image_paths", [])]
     spec.uninstall_regexes += [re.compile(p, re.I) for p in d.get("uninstall_names", [])]
     spec.provider_regexes += [re.compile(p, re.I) for p in d.get("event_providers", [])]
+    spec.product_regexes += [re.compile(p, re.I) for p in d.get("products", [])]
     for x in d.get("executables", []):
         n = x.lower()
         if "*" in n or "?" in n:

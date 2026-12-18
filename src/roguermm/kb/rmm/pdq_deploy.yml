@@ -1,0 +1,56 @@
+# Sources: docs/RMM-ARTIFACTS.md#pdq-deploy (PDQ docs: database, files and registry settings, target service;
+# CISA AA25-071A Medusa; The DFIR Report 2025-02-24 Confluence to LockBit). Not lab-tested yet.
+id: pdq_deploy
+name: PDQ Deploy
+aliases: [PDQ, Admin Arsenal]
+vendor: PDQ.com Corporation (formerly Admin Arsenal)
+depth: full
+
+# Agentless: the console copies a runner into the target's ADMIN$, runs it as a temporary service and deletes it.
+# So the tool shows up on two kinds of host: the console (installed) and every target (7045 PDQDeployRunner-<n>).
+detect:
+  service_names: ['^PDQDeploy$', '^PDQDeployRunner-\d+$']
+  executables: [PDQDeployConsole.exe, PDQDeployService.exe, PDQDeployRunner-*.exe, PDQDeploy.exe]
+  image_paths: ['\\Admin Arsenal\\PDQ Deploy\\', '\\AdminArsenal\\PDQDeployRunner\\']
+  uninstall_names: ['^PDQ Deploy']
+  paths:
+    - 'C:\Program Files (x86)\Admin Arsenal\PDQ Deploy\'
+    - 'C:\ProgramData\Admin Arsenal\PDQ Deploy\'
+    - 'C:\Windows\AdminArsenal\PDQDeployRunner\'
+
+artifacts:
+  - {id: database, kind: file, status: verified,
+     path: 'C:\ProgramData\Admin Arsenal\PDQ Deploy\Database.db (+ -wal, -shm)',
+     what: 'SQLite: Deployments (package, console user, console, started, finished) joined to DeploymentComputers (target, status) on DeploymentId. Times are the console local time. History is purged after 30 days by default. Column names change between versions'}
+  - {id: audit_log, kind: file, status: unverified,
+     path: 'C:\ProgramData\Admin Arsenal\PDQ Deploy\PDQDeployAuditLog.log',
+     what: 'Plain text: package and deployment changes, the full command of a new package, Created times with the UTC offset'}
+  - {id: console_summary, kind: file, status: unverified,
+     path: 'C:\ProgramData\Admin Arsenal\PDQ Deploy\console_summary.txt',
+     what: 'Console settings: Background Service User, Run As, License Email (whoever registered PDQ)'}
+  - {id: console_service, kind: evtx, status: verified, path: 'System 7045 PDQDeploy',
+     what: '"...\Admin Arsenal\PDQ Deploy\PDQDeployService.exe" service: a console installed on this host'}
+  - {id: runner_service, kind: evtx, status: verified, path: 'System 7045 PDQDeployRunner-<n> (target)',
+     what: 'Image under %windir%\AdminArsenal\PDQDeployRunner\ (stored with %windir% as is); the service account is the deploy user. 7036 running / stopped = how long the push ran'}
+  - {id: admin_share, kind: evtx, status: verified, path: 'Security 5140 / 5145 / 4624 type 3 (target)',
+     what: 'Source address of the console that opened ADMIN$ to copy the runner'}
+  - {id: runner_chain, kind: process, status: unverified, path: '4688 / Sysmon 1 (target)',
+     what: 'PDQDeployRunner-<n>.exe -> cmd.exe (script.cmd) -> PDQ PowerShell wrapper -> the package command -> payload'}
+
+capabilities:
+  - {technique: T1219, what: Remote administration of endpoints from a central console (abused with the approved console or one brought in),
+     look_for: [PDQDeploy service on a host with no reason to run a console, PDQDeployConsole.exe started from explorer.exe]}
+  - {technique: T1072, what: Push a package or script to many hosts at once (Medusa pushed its encryptor this way),
+     look_for: [Database.db Deployments, 7045 PDQDeployRunner on targets, one account pushing to many hosts]}
+  - {technique: T1021.002, what: Reaches targets over SMB and ADMIN$, look_for: [5140 / 5145 ADMIN$ from the console, 4624 type 3]}
+  - {technique: T1569.002, what: Runs each push as a temporary service, look_for: [7045 / 7036 PDQDeployRunner-<n>]}
+  - {technique: T1059.001, what: PowerShell and command packages, look_for: [Children of PDQDeployRunner, audit log package commands]}
+
+remediation:
+  contain:
+    - 'If the console is not approved or was abused: isolate the console host and disable the deploy account'
+    - 'Allow inbound TCP 445 on endpoints only from the approved console'
+  eradicate:
+    - 'Remove what the packages installed on every target in Database.db (DeploymentComputers) and reset the deploy account password (use LAPS for local admin)'
+  recover:
+    - 'Allow PDQ Deploy to run only on the approved console host (AppLocker / App Control) and alert on 7045 PDQDeployRunner- outside the change window, or one account pushing to 10+ hosts in an hour'

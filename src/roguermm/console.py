@@ -107,18 +107,24 @@ def render(rep: dict, mode: str, files: dict, con: Console, *, summary_only: boo
             d = i.get("detail") or {}
             cmds = [c for c in d.get("commands", []) if c.get("text")]
             xfers = d.get("transfers", [])
-            if cmds or xfers or d.get("sessions"):
+            deps = d.get("deployments", [])
+            if cmds or xfers or d.get("sessions") or deps:
                 n_op = sum(1 for c in d.get("commands", []) if c.get("kind", "operator") == "operator")
                 n_prog = sum(1 for c in d.get("commands", []) if c.get("kind") == "session-program")
                 con.print(f"\n[bold]{i['name']}[/bold] sessions {len(d.get('sessions', []))}, commands {n_op}, "
                           + (f"programs in sessions {n_prog}, " if n_prog else "")
-                          + f"files {len(xfers)}" + (" [dim](times UTC)[/dim]" if cmds or xfers else ""),
+                          + f"files {len(xfers)}" + (f", pushes {len(deps)}" if deps else "")
+                          + (" [dim](times UTC)[/dim]" if cmds or xfers or deps else ""),
                           highlight=False)
                 for c in cmds[:4]:
                     first = "; ".join(x.strip() for x in c["text"].splitlines() if x.strip())[:150]
-                    tag = {"operator": "", "session-program": "(in session) "}.get(c.get("kind", "operator"),
-                                                                                  "(config) ")
+                    tag = {"operator": "", "session-program": "(in session) ",
+                           "package": "(package) "}.get(c.get("kind", "operator"), "(config) ")
                     con.print(f"  {_t(c['ts'])[5:16]}  > {tag}{first}", style="cyan", highlight=False, markup=False)
+                for x in deps[:4]:
+                    con.print(f"  {_t(x['started'])[5:16]}  PUSH {x.get('operator') or '?'}: '{x['package']}' -> "
+                              f"{len(x['targets'])} host(s) ({', '.join(x['targets'][:4])}"
+                              f"{', ...' if len(x['targets']) > 4 else ''})", highlight=False, markup=False)
                 for t in xfers[:4]:
                     way = {"to_endpoint": "IN ", "from_endpoint": "OUT"}.get(t["direction"], "?  ")
                     con.print(f"  {_t(t['ts'])[5:16]}  {way} {', '.join(t['files'])[:120]}", highlight=False,

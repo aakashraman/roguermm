@@ -16,7 +16,9 @@ from .resolver import EvidencePaths, resolve
 # (ScreenConnect, LogMeIn, Splashtop...) are added at run time with every ID.
 WANTED_EVENTS: dict[str, set[int]] = {
     "service control manager": {7045, 7036, 7040},
-    "microsoft-windows-security-auditing": {4688, 4697, 4624, 4720, 4722, 4732, 4728, 4756, 4698, 5058},
+    # 4699: MeshCentral deletes its MeshUserTask ~35 ms after 4698. 5140: ADMIN$ opened from the PDQ Deploy console
+    # (5145, one record per file touched, is left out: it can run to millions on a file server)
+    "microsoft-windows-security-auditing": {4688, 4697, 4624, 4720, 4722, 4732, 4728, 4756, 4698, 4699, 5058, 5140},
     "microsoft-windows-eventlog": {1102, 104},
     "eventlog": {104},
     "msiinstaller": {1033, 11707, 1040, 1042, 11724},

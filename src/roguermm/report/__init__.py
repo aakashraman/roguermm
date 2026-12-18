@@ -66,6 +66,10 @@ def _detail(d) -> dict | None:
         "settings": d.settings,
         "persistence": [{"what": w, "source": _src(s)} for w, s in d.persistence],
         "versions": d.versions, "notes": d.notes,
+        "deployments": [{"started": iso(x.started), "finished": iso(x.finished), "package": x.package,
+                         "operator": x.operator, "console": x.console, "targets": x.targets,
+                         "statuses": x.statuses, "command": x.command, "source": _src(x.source)}
+                        for x in d.deployments],
     }
 
 

@@ -1,6 +1,6 @@
 # Lab Validation Plan
 
-The 11 Full-depth parsers were built from vendor documentation, published DFIR research and fictional fixtures.
+The 12 Full-depth parsers were built from vendor documentation, published DFIR research and fictional fixtures.
 This plan checks each one against **real artifacts from current versions** before v1.0.0.
 
 **Done means:**
@@ -316,18 +316,45 @@ from the same formats (a script without `"builtin": "yes"`), not seen live.
 
 **Do**
 1. Install MeshCentral on the Linux lab VM.
-2. Install the agent normally, then collect.
-3. **Round 11b:** set an agent service-name customization to `WinUpdateSvc` in the MeshCentral config, reinstall
+2. Install the agent with `-fullinstall` from `C:\Users\Public\`. Turn on "Audit Other Object Access Events" first
+   (for 4698 / 4699).
+3. From the console, open an Admin Shell and run `whoami`, then a User Shell and run `whoami`. Then collect.
+4. **Round 11b:** set an agent service-name customization to `WinUpdateSvc` in the MeshCentral config, reinstall
    from `clean-baseline`, and collect again.
 
 **RogueRMM should show**
-- 11: MeshAgent with server `wss://<linux-vm>:<port>/agent.ashx` (RR-C05).
+- 11: MeshAgent with server `wss://<linux-vm>:<port>/agent.ashx` (RR-C05), also from the registry MeshServerUrl.
+- 11: two sessions, "Admin Shell as SYSTEM" and "User Shell as <user>" (MeshUserTask); RR-H01 for each shell;
+  `installed_with` naming `C:\Users\Public\` with the user-writable note.
 - 11b: the renamed service tied to the instance, RR-S02 high (T1036.004). The playbook stops and deletes
   `WinUpdateSvc` once.
 
 **Verify**
 - `.msh` key names and location (next to the agent exe?); the default service name ("Mesh Agent").
 - How a customized service name and exe name appear on disk.
+- The MeshUserTask 4698 content (UserId per shell type), the 4699 gap, TaskScheduler 106 / 141 fields, and the
+  `-b64exec` helper's command line (built from a description, not seen yet).
+- `HKLM\SOFTWARE\Open Source\<service>` value names (MeshServerUrl, NodeId) and the agent's Product name in Amcache.
+
+### Round 13: PDQ Deploy (free mode)
+
+Needs a second Windows VM as the console (never the host PC) and the target's local administrator account (a
+workgroup lab works; a domain is not required). Turn on Detailed File Share auditing on the target first.
+
+**Do**
+1. On the console VM, install PDQ Deploy (free mode) and add the target VM's admin credentials.
+2. Create a PowerShell package that runs `whoami; hostname` and deploy it once to the target VM.
+3. Collect BOTH VMs.
+
+**RogueRMM should show**
+- Console: PDQ Deploy (service), RR-H09 with the package, the console user and the target; the times in UTC.
+- Target: PDQ Deploy with a session from the console's IP as the deploy account, RR-H02 with the runner's
+  children, RR-H01 for the runner's cmd.exe.
+
+**Verify**
+- `Database.db` table and column names in this version, and the time format.
+- The `PDQDeployAuditLog.log` and `console_summary.txt` line formats (built from a description, not seen yet).
+- The runner's service name, image path and process tree, and which of 5145 / 5140 / 4624 carry the console IP.
 
 ### Round 12: Daisy chain (optional)
 
@@ -396,6 +423,7 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 | 10 | SimpleHelp | | | | |
 | 11 / 11b | MeshAgent | | | | |
 | 12 | Daisy chain | | | | |
+| 13 | PDQ Deploy | | | | |
 | EZ | PECmd / AmcacheParser | | | | |
 
 ## Rules for lab data

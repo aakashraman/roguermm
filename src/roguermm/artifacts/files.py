@@ -25,6 +25,7 @@ MAX_FILES = 200_000
 # (folder under the system root, depth below it)
 SYSTEM_FOLDERS = [("Program Files", 4), ("Program Files (x86)", 4), ("ProgramData", 4), ("Windows\\Temp", 4),
                   ("Windows\\SystemTemp", 4),
+                  ("Windows\\AdminArsenal", 5),     # PDQ Deploy runner on a target (deleted after each push)
                   # agents running as services keep their config in the service accounts' profiles:
                   # RustDesk (LocalService), AnyDesk / ScreenConnect user.config (SYSTEM profile)
                   ("Windows\\ServiceProfiles\\LocalService\\AppData\\Roaming", 4),

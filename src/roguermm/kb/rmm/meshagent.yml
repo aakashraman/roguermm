@@ -1,4 +1,5 @@
-# Sources: docs/RMM-ARTIFACTS.md#meshagent--meshcentral (MeshAgent source, MeshCentral docs, Microsoft 2026-09-24)
+# Sources: docs/RMM-ARTIFACTS.md#meshagent--meshcentral (MeshAgent source, MeshCentral docs, Microsoft 2026-09-24,
+# CISA AA25-071A, Wazuh MeshAgent detection)
 id: meshagent
 name: MeshAgent (MeshCentral)
 aliases: [MeshCentral, Mesh Agent]
@@ -10,6 +11,7 @@ detect:
   service_names: ['^Mesh Agent$']
   executables: [MeshAgent.exe, meshagent64.exe, meshagent32.exe]
   artifact_names: ['*.msh']          # the agent's config keeps its extension when the binary is renamed
+  products: ['^MeshCentral\b.*Agent']  # PE Product / description, built into the file: survives renaming
   paths:
     - 'C:\Program Files\Mesh Agent\'
     - 'C:\Program Files (x86)\Mesh Agent\'
@@ -19,13 +21,18 @@ artifacts:
      path: '<agent folder>\MeshAgent.msh (or <renamed>.msh)',
      what: 'MeshServer=wss://<host>:<port>/agent.ashx (the controller), MeshID (device group), ServerID, MeshName'}
   - {id: db, kind: file, status: verified, path: '<agent folder>\MeshAgent.db', what: 'Cached MeshServer, ServerID, NodeID'}
-  - {id: registry, kind: registry, status: verified, path: 'HKLM\SOFTWARE\Open Source\<service name>', what: 'NodeId'}
+  - {id: registry, kind: registry, status: verified, path: 'HKLM\SOFTWARE\Open Source\<service name>',
+     what: 'MeshServerUrl (same wss:// server as the .msh: second source if the .msh was changed), NodeId'}
+  - {id: install, kind: process, status: verified, path: '4688 / Sysmon 1',
+     what: '<agent>.exe -fullinstall: the install, from wherever the operator staged it (C:\Users\Public\, Temp)'}
+  - {id: shell_task, kind: evtx, status: unverified, path: 'Security 4698 / 4699 \MeshUserTask; TaskScheduler 106 / 141',
+     what: 'Each console shell: the agent creates MeshUserTask, starts it and deletes it within ~35 ms. The task UserId is S-1-5-18 for an Admin Shell (SYSTEM) or the user SID for a User Shell. The task runs a second agent with -b64exec, which starts cmd / powershell'}
   - {id: rename, kind: process, status: verified, path: 'services, binaries',
      what: 'Storm-2570 and others rename the agent binary and service: the .msh next to it still names the server'}
 
 capabilities:
   - {technique: T1219.002, what: Remote desktop through the MeshCentral server, look_for: [MeshAgent.msh MeshServer]}
-  - {technique: T1059, what: Remote terminal, look_for: [4688 children of the agent]}
+  - {technique: T1059, what: Remote terminal (Admin Shell as SYSTEM, User Shell as the logged-on user), look_for: [4688 children of the agent, 4698 MeshUserTask UserId]}
   - {technique: T1105, what: File transfer, look_for: [new files after agent install]}
 
 remediation:

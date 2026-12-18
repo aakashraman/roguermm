@@ -178,7 +178,7 @@ analysis depths:
 
 | Depth | Tools | Sections 2 and 3 contain |
 |---|---|---|
-| **Full** (curated knowledge base + dedicated parser) | Top 10 most abused plus the SANS poster tools: ScreenConnect, AnyDesk, TeamViewer, **LogMeIn**, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1 (see section 11) | Controller identity, exact sessions (start, end, remote ID, IP, account, auth type), file transfers with direction, commands (text where logged), config changes, plus everything in Standard |
+| **Full** (curated knowledge base + dedicated parser) | Top 10 most abused plus the SANS poster tools: ScreenConnect, AnyDesk, TeamViewer, **LogMeIn**, Atera, Splashtop, SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1, PDQ Deploy (see section 11) | Controller identity, exact sessions (start, end, remote ID, IP, account, auth type), file transfers with direction, commands (text where logged), config changes, plus everything in Standard |
 | **Standard** (LOLRMM entry with Disk, EventLog or Registry artifacts, plus the generic log miner) | about 110 more | Everything in Generic, plus the vendor files LOLRMM lists, collected and **mined**: timestamps, IPs, e-mails, IDs, URLs and hostnames, plus connect, disconnect, transfer, command and auth keyword lines, ranked into "interesting lines" |
 | **Generic** (any LOLRMM tool) | all 358 | Install time and mode, installer and provenance, persistence, execution history, child processes, network to LOLRMM domains, files created while it was present, Defender and log tampering around it |
 
@@ -295,6 +295,8 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 | RR-H05 | Files pulled from the endpoint (upload direction), sized by SRUM if available | T1041 |
 | RR-H06 | Session from an unknown remote ID or IP, outside business hours, or unusually long | T1219.002 |
 | RR-H08 | Hands-on programs (whoami, net, nltest, cmd, powershell...) whose Prefetch run time falls inside an incoming session: likely, since Prefetch says when, not who (lab round 2) | T1033, T1059, T1082... |
+| RR-H09 | This host is a deployment console (PDQ Deploy Database.db): every push with package, console user and targets; high when a package downloads something (Medusa, CISA AA25-071A) | T1072 |
+| RR-H10 | One console user pushed to 10 or more hosts within an hour (CISA remote access guide) | T1072 |
 
 ### Stealth and defence impairment
 | ID | Hunt | ATT&CK |
@@ -474,7 +476,8 @@ parser after that only adds depth.
 
 **Scope decision (owner, 2026-11-29): dedicated parsers for the top 10 most abused RMMs, plus the SANS poster
 tools.** That is 11 tools: ScreenConnect, AnyDesk, TeamViewer, LogMeIn, Atera, Splashtop, SimpleHelp, NetSupport
-Manager, RustDesk, MeshAgent/MeshCentral and Action1. They were chosen from Huntress (ScreenConnect 74.5 % of abused
+Manager, RustDesk, MeshAgent/MeshCentral and Action1. **Added 2026-12-18 (owner): PDQ Deploy**, the agentless
+deployment console Medusa used (CISA AA25-071A), read on both the console and its targets. They were chosen from Huntress (ScreenConnect 74.5 % of abused
 remote-access tools in 2025, daisy chains via Action1 / SimpleHelp), Red Canary (NetSupport a top-10 threat), CISA
 AA25-163A (SimpleHelp), and ransomware cases (AnyDesk, Atera, Splashtop, RustDesk, MeshAgent). Every other LOLRMM
 tool (Quick Assist, GoTo Resolve, Tactical RMM, Level, Supremo, Remote Utilities, NinjaOne, Datto...) keeps the

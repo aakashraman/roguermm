@@ -31,7 +31,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 if ((Test-Path $Out) -and (Get-ChildItem $Out -Force | Select-Object -First 1)) { throw "$Out is not empty" }
 
 $vendors = "ScreenConnect|ConnectWise|AnyDesk|TeamViewer|LogMeIn|GoTo|ATERA|Splashtop|JWrapper|SimpleHelp|" +
-           "NetSupport|RustDesk|Mesh|Action1"
+           "NetSupport|RustDesk|Mesh|Action1|PDQ|Admin Arsenal|AdminArsenal"
 $C = Join-Path $Out "C"
 $log = Join-Path $Out "collection.txt"
 New-Item -ItemType Directory -Force $C | Out-Null

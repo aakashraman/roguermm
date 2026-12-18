@@ -61,6 +61,20 @@ class Transfer:
 
 
 @dataclass
+class Deployment:
+    """One push from a deployment console (PDQ Deploy Database.db): what, by whom, to which hosts."""
+    started: datetime | None
+    finished: datetime | None
+    package: str
+    operator: str | None                 # the console user who started it
+    console: str | None                  # the console host
+    targets: list[str] = field(default_factory=list)
+    statuses: dict[str, str] = field(default_factory=dict)        # target -> status
+    command: str | None = None           # the package's command, when the console's audit log has it
+    source: SourceRef | None = None
+
+
+@dataclass
 class ToolDetail:
     controllers: list[Controller] = field(default_factory=list)
     sessions: list[Session] = field(default_factory=list)
@@ -71,12 +85,13 @@ class ToolDetail:
     persistence: list[tuple[str, SourceRef]] = field(default_factory=list)   # extra persistence spots
     versions: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    deployments: list[Deployment] = field(default_factory=list)   # pushes made FROM this host (deployment console)
 
 
 def parsers() -> dict:
     """The dedicated parsers: the top 10 most abused RMMs plus the SANS poster tools (docs/DESIGN.md section 11)."""
-    from . import anydesk, atera, logmein, screenconnect, splashtop, teamviewer, top10
+    from . import anydesk, atera, logmein, pdq, screenconnect, splashtop, teamviewer, top10
     return {"screenconnect": screenconnect.parse, "anydesk": anydesk.parse, "teamviewer": teamviewer.parse,
             "logmein": logmein.parse, "atera": atera.parse, "splashtop": splashtop.parse,
             "simplehelp": top10.simplehelp, "netsupport": top10.netsupport, "rustdesk": top10.rustdesk,
-            "meshagent": top10.meshagent, "action1": top10.action1}
+            "meshagent": top10.meshagent, "action1": top10.action1, "pdq_deploy": pdq.parse}

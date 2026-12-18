@@ -1,5 +1,6 @@
 """Parsers for the rest of the top 10 most abused RMMs: SimpleHelp, NetSupport Manager, RustDesk, MeshAgent, Action1.
-Sources: docs/RMM-ARTIFACTS.md (CISA AA25-163A, SANS ISC, Red Canary, RustDesk source, MeshAgent source, ISC 33400).
+Sources: docs/RMM-ARTIFACTS.md (CISA AA25-163A, AA25-071A, SANS ISC, Red Canary, RustDesk source, MeshAgent source,
+ISC 33400).
 
 Each answers the same questions: who controls the agent (server / gateway / tenant), what the config says about
 stealth and unattended access, and what the operator did (sessions, scripts, transfers) where the tool logs it.
@@ -286,8 +287,74 @@ def meshagent(ev, inst) -> ToolDetail:
                     inst.hits.append(Hit(inst.tool.id, "service", "strong", s.last_write,   # its service and exe
                                          f"service {s.name} ({s.start_label}) -> {s.exe}", s.source, s.exe,
                                          None, s))
+    # HKLM\SOFTWARE\Open Source\<service name>: MeshServerUrl, the same server as the .msh (second source)
+    names = ["Mesh Agent"] + [v.split(" -> ")[0] for k, v in d.settings.items() if k == "agent_service"]
+    for name in dict.fromkeys(names):
+        path, vals = first_value(ev, "SOFTWARE", [f"Open Source\\{name}", f"WOW6432Node\\Open Source\\{name}"])
+        if vals:
+            get = {k.lower(): v for k, v in vals.items()}
+            src = SourceRef(ev.sources.get("SOFTWARE", "SOFTWARE"), path)
+            c = _server(str(get.get("meshserverurl") or ""), source=src,
+                        extra={"what": "MeshCentral server (registry MeshServerUrl)"})
+            if c:
+                if not any(x.value == c.value for x in d.controllers):
+                    d.notes.append(f"Registry MeshServerUrl names {c.value} but no .msh does: the .msh is missing or "
+                                   "was changed")
+                d.controllers.append(c)
+            if get.get("nodeid"):
+                d.settings["node_id"] = str(get["nodeid"])[:64]
+    _mesh_install_and_shells(ev, d)
     d.controllers = _dedupe(d.controllers)
     return d
+
+
+MESH_TASK = re.compile(r"\\MeshUserTask$", re.I)
+MESH_USERID = re.compile(r"<UserId>\s*([^<]+?)\s*</UserId>", re.I)
+
+
+def _mesh_install_and_shells(ev, d: ToolDetail) -> None:
+    """The install (<agent>.exe -fullinstall, from wherever it was staged) and every shell opened from the console.
+    MeshCentral starts a shell through a scheduled task it creates, runs and deletes within ~35 ms: \\MeshUserTask
+    (4698 / 4699, or TaskScheduler 106 / 141). The task's UserId says which shell: S-1-5-18 = Admin Shell (SYSTEM),
+    a user SID = User Shell as that user. Each one is a session; its commands are the agent's cmd / powershell
+    children (RR-H01)."""
+    from ..util import is_user_writable
+    shells, seen = [], []
+    for e in ev.events:
+        prov = e.provider.lower()
+        if (prov == "microsoft-windows-security-auditing" and e.event_id == 4688) or \
+                (prov == "microsoft-windows-sysmon" and e.event_id == 1):
+            cmd = str(e.data.get("CommandLine") or "")
+            if re.search(r"(?:^|\s)-{1,2}fullinstall\b", cmd, re.I):
+                img = str(e.data.get("NewProcessName") or e.data.get("Image") or "")
+                d.settings.setdefault("installed_with", f"{img} -fullinstall at {e.ts:%Y-%m-%d %H:%M:%S} UTC"
+                                      if e.ts else f"{img} -fullinstall")
+                if is_user_writable(img):
+                    d.notes.append(f"Agent installed from a user-writable folder: {img} (staged, not an IT "
+                                   "deployment path)")
+            continue
+        name = str(e.data.get("TaskName") or "")
+        if not MESH_TASK.search(name):
+            continue
+        if prov == "microsoft-windows-security-auditing" and e.event_id == 4698:
+            m = MESH_USERID.search(str(e.data.get("TaskContent") or ""))
+            who = m.group(1) if m else None
+        elif prov == "microsoft-windows-taskscheduler" and e.event_id == 106:
+            who = str(e.data.get("UserContext") or "") or None
+        else:
+            continue                                  # 4699 / 141: the deletion, ~35 ms later
+        if e.ts and any(abs((e.ts - t).total_seconds()) <= 2 for t in seen):
+            continue                                  # the same shell in Security and TaskScheduler
+        seen.append(e.ts)
+        system = (who or "").upper() in ("S-1-5-18", "SYSTEM", "NT AUTHORITY\\SYSTEM")
+        user = None if system else (ev.sid_profiles.get(who or "", "").rsplit("\\", 1)[-1] or who)
+        label = "Admin Shell as SYSTEM" if system else f"User Shell as {user or 'the logged-on user'}"
+        shells.append(label)
+        d.sessions.append(Session(start=e.ts, end=None, operator=None, remote=None, source=e.source,
+                                  auth=f"{label} (MeshUserTask, {e.event_id})"))
+    if shells:
+        counts = {s: shells.count(s) for s in dict.fromkeys(shells)}
+        d.settings["console_shells"] = ", ".join(f"{k} x{v}" for k, v in counts.items())
 
 
 # --------------------------------------------------------------------------- Action1

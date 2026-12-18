@@ -85,6 +85,11 @@ cli.py        triage | catalog | kb | attack
   one RR-H01 line, judged by the log. The log's `COMMAND_S` JSON has the script text; `"builtin": "yes"` = Action1's
   own. `WOW6432Node\Action1\Agent` holds the agent's PrivateKey next to CustomerId: never read it out.
   `inst_token:<b64>` in the install 4688 is redacted. The lab's org and agent IDs are in the logs: never copy them.
+- PDQ Deploy (not lab-tested): Database.db times are the CONSOLE'S LOCAL time (convert with the audit log offset,
+  else ActiveTimeBias); open a COPY with its -wal/-shm, never the evidence. Console package commands are
+  `kind="package"` (RR-H09), not operator commands (RR-H02); the target's runner children are. 5145 is not loaded.
+- MeshCentral shells (not lab-tested): \MeshUserTask 4698 UserId S-1-5-18 = Admin Shell, a user SID = User Shell;
+  4699 / TaskScheduler 106 for the same shell are deduped within 2 s.
 - Installer-stamped files (created == modified, whole seconds) more than a day older than every other trace are
   left out of first seen (`detect.stamped`). Last seen includes parser session ends, transfers and commands.
 - RR-H08 links Prefetch runs within the session plus 5 s only: the responder's collection can start 10 s after.

@@ -446,6 +446,9 @@ def build_pivots(instances, mined) -> list[dict]:
                 add("operator", s.operator, i, "account that connected (vendor event log)")
         for v in (d.versions if d else []):
             add("version", v, i, "client version: same build on other hosts = same installer")
+        for x in (d.deployments if d else []):
+            for t in x.targets:
+                add("host", t, i, f"{i.tool.name} pushed '{x.package}' there from this console: triage it")
         if i.instance_id:
             add("instance id", i.instance_id, i, "same ID on another host = same controlling server")
         for s in i.services:

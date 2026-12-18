@@ -9,6 +9,7 @@ H05 operator-pushed files, H06 operator sessions.
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
 from ..parsers.common import free_mail
 from ..util import iso
@@ -73,6 +74,52 @@ def session_programs(ev, d) -> list:
                                    via=f"Prefetch run time inside the session from {s.remote or s.operator or '?'}",
                                    source=p.source, kind="session-program"))
     return sorted(out, key=lambda c: c.ts)
+
+
+# CISA's remote access guide: one account deploying to 10 or more devices within an hour
+MASS_TARGETS, MASS_WINDOW = 10, timedelta(hours=1)
+DOWNLOAD_RUN = re.compile(r"invoke-webrequest|\biwr\b|downloadfile|downloadstring|start-bitstransfer|bitsadmin|"
+                          r"certutil\S*\s.*-urlcache|\bcurl(?:\.exe)?\s|\bwget\s|https?://", re.I)
+
+
+def deployment_findings(inst, d) -> list[Finding]:
+    """Pushes made FROM this host (a deployment console: PDQ Deploy Database.db). RR-H09 lists them; it is high when
+    a package downloads something (the Medusa pattern: a push that fetches and runs a binary). RR-H10 is one console
+    user reaching 10+ hosts within an hour."""
+    out = []
+    hosts = sorted({t for x in d.deployments for t in x.targets})
+    risky = [x for x in d.deployments if x.command and DOWNLOAD_RUN.search(x.command)]
+    pkgs = list(dict.fromkeys(x.package for x in d.deployments))
+    out.append(Finding("RR-H09", f"{inst.name} on this host pushed {len(pkgs)} package(s) to {len(hosts)} host(s)"
+                       + (f", {len(risky)} that download something" if risky else ""),
+                       "high" if risky else "medium", "confirmed", ["T1072"],
+                       "This host is a deployment console. Check each push against the change record: who ran it "
+                       "(console user), when (inside the maintenance window?), which hosts, and what the package "
+                       "runs. A package that downloads and runs a binary is how Medusa pushed its encryptor "
+                       "(CISA AA25-071A). Triage the target hosts too.",
+                       d.deployments[0].started, [inst.key],
+                       [(f"{iso(x.started)} {x.operator or '?'}: '{x.package}' -> {', '.join(x.targets[:8])}"
+                         + (f" | {x.command[:120]}" if x.command else ""), x.source)
+                        for x in (risky + [y for y in d.deployments if y not in risky])[:6]]))
+    by_op: dict = {}
+    for x in d.deployments:
+        by_op.setdefault(x.operator or "?", []).append(x)
+    for op, deps in sorted(by_op.items()):
+        pushes = sorted((x.started, t) for x in deps if x.started for t in x.targets)
+        best, best_ts = 0, None
+        for i, (ts, _t) in enumerate(pushes):
+            n = len({t for u, t in pushes[i:] if u - ts <= MASS_WINDOW})
+            if n > best:
+                best, best_ts = n, ts
+        if best >= MASS_TARGETS:
+            out.append(Finding("RR-H10", f"{op} pushed to {best} hosts within an hour through {inst.name}", "high",
+                               "confirmed", ["T1072"],
+                               "One account deploying to 10 or more devices within an hour (CISA's remote access "
+                               "guide): ransomware crews push their encryptor this way. Confirm it was a planned "
+                               "change.", best_ts, [inst.key],
+                               [(f"{iso(x.started)} '{x.package}' -> {len(x.targets)} host(s)", x.source)
+                                for x in deps[:6]]))
+    return out
 
 
 def command_techniques(text: str) -> list[str]:
@@ -245,7 +292,10 @@ def detail_hunts(instances, allowlist_given: bool) -> list[Finding]:
             out.append(Finding("RR-H06", f"{len(d.sessions)} remote session(s) on {inst.name}"
                                + (f" by {', '.join(ops)}" if ops else ""), "medium", "confirmed", ["T1219.002"],
                                "Operator connections recorded by the client.", d.sessions[0].start or d.sessions[0].end,
-                               [inst.key], [(f"{s.operator}: {s.start} -> {s.end}", s.source) for s in d.sessions[:6]]))
+                               [inst.key], [(f"{s.operator or s.auth or s.remote or '?'}: {s.start} -> {s.end}", s.source)
+                                           for s in d.sessions[:6]]))
+        if d.deployments:
+            out += deployment_findings(inst, d)
     for tool, relays in by_tool.items():
         if len(relays) > 1:
             keys = [i.key for i in instances if i.tool.id == tool]
