@@ -143,7 +143,8 @@ def normalise_win_path(path: str | None) -> str | None:
 
 _SECRET_ARG_RE = re.compile(
     r"((?:--set-password|--password|--passwd|--pass|--token|--api-?key|--key|--secret|/password|/pass|/token|"
-    r"/apikey|-password|-pass|-pwd|-token|-apikey)(?:\s*[:=]\s*|\s+))(\"[^\"]*\"|'[^']*'|\S+)", re.I)
+    r"/apikey|-password|-pass|-pwd|-token|-apikey|"
+    r"inst_token)(?:\s*[:=]\s*|\s+))(\"[^\"]*\"|'[^']*'|\S+)", re.I)   # Action1 'action1_agent.exe inst_token:<b64>'
 # echo <secret> | "C:\Program Files (x86)\AnyDesk\AnyDesk.exe" --set-password  (lab: the path has spaces and quotes)
 _ECHO_PIPE_RE = re.compile(r"(echo\s+)([^|\r\n]+?)(\s*\|[^|\r\n]*?(?:anydesk|--set-password|password))", re.I)
 

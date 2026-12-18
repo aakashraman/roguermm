@@ -7,11 +7,14 @@ stealth and unattended access, and what the operator did (sessions, scripts, tra
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import tomllib
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
+from ..model import SourceRef
 from . import Command, Controller, Session, ToolDetail, Transfer
 from .common import files, first_time, first_value, ips, read_text, utc
 
@@ -288,30 +291,132 @@ def meshagent(ev, inst) -> ToolDetail:
 
 
 # --------------------------------------------------------------------------- Action1
+# Agent 6.1 log lines (lab round 4): "261207 02:27:03+0000[1,31601914] <message>" = yymmdd HH:MM:SS+zone [thread]
+A1_LINE = re.compile(r"^(\d{2})(\d{2})(\d{2}) (\d{2}):(\d{2}):(\d{2})([+-]\d{4})\[[^\]]*\]\s?(.*)$")
+A1_CORE = re.compile(r"Starting CoreMain\. Customer ID: ([0-9a-f-]{36}), service ID: ([0-9a-f-]{36}), "
+                     r"computer name: ([^,]+), full version: ([\d.]+)", re.I)
+A1_SERVER = re.compile(r"Use address to server connection: ([A-Za-z0-9.-]+)(?::(\d+))?")
+A1_MSG = re.compile(r"^(.{0,80}?)(\{.*\})\s*$")
+
+
+def _a1_ts(m) -> datetime | None:
+    yy, mo, dd, hh, mi, ss, off = m.groups()[:7]
+    try:
+        local = datetime(2000 + int(yy), int(mo), int(dd), int(hh), int(mi), int(ss))
+    except ValueError:
+        return None
+    sign = -1 if off[0] == "-" else 1
+    shift = timedelta(hours=int(off[1:3]), minutes=int(off[3:5])) * sign
+    return (local - shift).replace(tzinfo=timezone.utc)
+
+
+def _a1_scripts(obj, out: list) -> None:
+    """Every object in an agent message that carries PowerShell to run: data sources (COMMAND_S), rules, batches."""
+    if isinstance(obj, dict):
+        if isinstance(obj.get("script_text"), str):
+            out.append(obj)
+        for v in obj.values():
+            _a1_scripts(v, out)
+    elif isinstance(obj, list):
+        for v in obj:
+            _a1_scripts(v, out)
+
+
 def action1(ev, inst) -> ToolDetail:
-    """HKLM\\SOFTWARE\\Action1\\Agent CustomerId (tenant); C:\\Windows\\Action1\\scripts\\ (pushed scripts, full text);
-    logs. Action1 is a known daisy-chain launcher (rogue ScreenConnect MSIs): the generic RR-P03 hunt ties it in."""
+    """Action1 agent 6.1 (lab round 4, docs/LAB-VALIDATION.md):
+    HKLM\\SOFTWARE\\WOW6432Node\\Action1\\Agent CustomerId (tenant; the same key holds the agent's PrivateKey, never
+    read out); logs\\action1_log_*.log: 'Starting CoreMain. Customer ID, service ID, computer name, full version',
+    'Use address to server connection: server.<region>.action1.com:443' (Action1's cloud, not a block target), and the
+    JSON the console sends. Every script the agent runs arrives as an object with script_text: the console's own
+    inventory queries are marked "builtin": "yes" (Installed Software, Antivirus Status...), anything else was written
+    in the console (a custom data source or script) and is the operator's. The agent feeds scripts to
+    'powershell -Command -' over stdin, so 4688 never shows them: the log is where the text is.
+    first_install (install time) and previousUser.txt (last logged-on user) sit next to the agent.
+    Action1 is also a known daisy-chain launcher (rogue ScreenConnect MSIs): the generic RR-P03 hunt ties it in."""
     d = ToolDetail()
-    path, vals = first_value(ev, "SOFTWARE", ["Action1\\Agent", "Wow6432Node\\Action1\\Agent", "Action1"])
+    path, vals = first_value(ev, "SOFTWARE", ["Wow6432Node\\Action1\\Agent", "Action1\\Agent", "Action1"])
     if vals:
         get = {k.lower(): v for k, v in vals.items()}
         if get.get("customerid"):
-            d.controllers.append(Controller(kind="tenant", value=str(get["customerid"]),
-                                            extra={"what": "Action1 organisation (CustomerId)"}))
+            d.controllers.append(Controller(kind="tenant", value=str(get["customerid"]).lower(),
+                                            extra={"what": "Action1 organisation (CustomerId)"},
+                                            source=SourceRef(ev.sources.get("SOFTWARE", "SOFTWARE"), path)))
     for f in files(ev, r"\\windows\\action1\\scripts\\[^\\]+\.(ps1|cmd|bat|vbs)$"):
         text = read_text(ev, f, 16 * 1024).strip()
         if text:
             d.commands.append(Command(ts=first_time(f), text=text, via="Action1 pushed script", source=f.source))
-    for f in files(ev, r"\\windows\\action1\\logs\\[^\\]+\.log$"):
+    for f in files(ev, r"\\windows\\action1\\first_install$"):
+        m = LOG_TS.search(read_text(ev, f, 4096))
+        if m:
+            d.settings["installed_at"] = f"{utc(*m.groups()).strftime('%Y-%m-%d %H:%M:%S')} UTC (first_install)"
+            d.settings_source["installed_at"] = f.source
+    for f in files(ev, r"\\windows\\action1\\previoususer\.txt$"):
+        user = read_text(ev, f, 1024).strip()
+        if user:
+            d.settings["last_logged_on_user"] = user
+            d.settings_source["last_logged_on_user"] = f.source
+    builtin_runs, builtin_names, seen = 0, [], set()
+    for f in sorted(files(ev, r"\\windows\\action1\\logs\\[^\\]+\.log$"), key=lambda x: x.path):
         text = read_text(ev, f)
         for m in re.finditer(r"customer[_ ]?id\W{1,3}([0-9a-f-]{16,})", text, re.I):
             d.controllers.append(Controller(kind="tenant", value=m.group(1).lower(),
                                             extra={"what": "Action1 organisation (log)"}, source=f.source))
         for line in text.splitlines():
-            if re.search(r"deploy|install|package|script|msi", line, re.I) and re.search(r"\.(msi|exe|ps1)\b", line, re.I):
+            lm = A1_LINE.match(line)
+            ts = _a1_ts(lm) if lm else None
+            msg = lm.group(8) if lm else line
+            if (m := A1_CORE.search(msg)):
+                d.settings["agent_id"] = m.group(2)
+                d.settings["agent_computer_name"] = m.group(3).strip()
+                if m.group(4) not in d.versions:
+                    d.versions.append(m.group(4))
+                continue
+            if (m := A1_SERVER.search(msg)):
+                host, port = m.group(1).lower(), m.group(2)
+                where = f"{host}:{port}" if port else host
+                if host.endswith(".action1.com"):
+                    region = host.split(".")[1] if host.count(".") >= 3 else None
+                    d.settings["cloud_server"] = where + (f" (Action1 cloud, region {region})" if region else
+                                                          " (Action1 cloud)")
+                    d.settings_source["cloud_server"] = f.source
+                else:                                # Action1 is cloud-only: any other server is not the vendor's
+                    c = _server(where, source=f.source, extra={"what": "server the Action1 agent connects to "
+                                                                       "(not *.action1.com)"})
+                    if c:
+                        d.controllers.append(c)
+                continue
+            jm = A1_MSG.match(msg)
+            if jm and "script_text" in jm.group(2):
+                try:
+                    obj = json.loads(jm.group(2))
+                except ValueError:
+                    continue
+                found: list = []
+                _a1_scripts(obj, found)
+                for s in found:
+                    name = str(s.get("name") or s.get("id") or "unnamed")
+                    if str(s.get("builtin", "")).lower() == "yes":
+                        if "COMMAND_S" in jm.group(1):
+                            builtin_runs += 1
+                            if name not in builtin_names:
+                                builtin_names.append(name)
+                        continue
+                    key = (name, s["script_text"])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    kind = jm.group(1).strip().rstrip(":").strip() or "agent message"
+                    d.commands.append(Command(ts=ts, text=f"{name}: {s['script_text'].strip()}"[:4000],
+                                              via=f"Action1 console script, not built-in ({kind})", source=f.source))
+                continue
+            if "{" not in line and re.search(r"deploy|install|package|script|msi", line, re.I) \
+                    and re.search(r"\.(msi|exe|ps1)\b", line, re.I) and not lm:
                 t = LOG_TS.search(line)
                 d.commands.append(Command(ts=utc(*t.groups()) if t else None, text=line.strip()[:300],
                                           via="Action1 log (deployment)", source=f.source))
+    if builtin_runs:
+        d.settings["builtin_queries"] = (f"{builtin_runs} run(s) of {len(builtin_names)} built-in inventory "
+                                         f"queries ({', '.join(builtin_names[:5])}{', ...' if len(builtin_names) > 5 else ''})")
     d.controllers = _dedupe(d.controllers)
     d.commands.sort(key=lambda c: (c.ts is None, c.ts))
     return d

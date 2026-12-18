@@ -90,6 +90,60 @@ def self_housekeeping(tool_name: str, cmd: str | None) -> bool:
                 and all(word in t.lower() for t in targets))
 
 
+# The agent's own script runner, per tool: it feeds every script (its built-in inventory and the operator's alike)
+# to PowerShell over stdin, so the 4688 command line never holds the script. Lab round 4: Action1 6.1 ran
+# 'powershell -NoLogo -NonInteractive -NoProfile -ExecutionPolicy Bypass -Command -' 48 times in 20 minutes after
+# install, plus a '$ExecutionContext.SessionState.LanguageMode' probe at start-up. One summary line, not one alarm each.
+AGENT_RUNNER = {
+    "action1": re.compile(r"-command\s+-\s*$|\$ExecutionContext\.SessionState\.LanguageMode", re.I),
+}
+
+
+def agent_runner(tool_id: str, cmd: str | None) -> bool:
+    rx = AGENT_RUNNER.get(tool_id)
+    return bool(rx and cmd and rx.search(cmd.strip().strip('"')))
+
+
+def _creator(procs: list[EventRecord], e: EventRecord) -> EventRecord | None:
+    """The process event that started e's parent (4688 ProcessId -> NewProcessId; Sysmon ParentProcessGuid)."""
+    guid = edata(e, "ParentProcessGuid")
+    pid = None if guid else edata(e, "ProcessId")
+    best = None
+    for p in procs:
+        if p is e or (p.ts and e.ts and p.ts > e.ts):
+            continue
+        if guid and edata(p, "ProcessGuid") == guid or pid and p.event_id == 4688 \
+                and str(edata(p, "NewProcessId") or "").lower() == str(pid).lower():
+            if best is None or (p.ts and best.ts and p.ts > best.ts):
+                best = p
+    return best
+
+
+def _runner_finding(inst, runs: list[EventRecord]) -> Finding:
+    d = inst.detail
+    custom = [c for c in (d.commands if d else []) if c.kind == "operator" and c.text]
+    routine = (d.settings.get("builtin_queries") if d else None)
+    ev0 = [(f"{e.event_id}: {_proc_fields(e)[1]} -> {_proc_fields(e)[0]} {_proc_fields(e)[2] or ''}".strip(), e.source)
+           for e in runs[:3]]
+    span = f"{iso(runs[0].ts) or '?'} to {iso(runs[-1].ts) or '?'}"
+    if custom:
+        return Finding("RR-H01", f"{inst.name} ran PowerShell {len(runs)} time(s) through its script runner, "
+                       f"including {len(custom)} script(s) written in the console", "high", "likely", ["T1059.001"],
+                       f"The agent passes scripts to PowerShell over stdin ({span}), so 4688 never shows them. Its log "
+                       "names scripts that are not built-in: see RR-H02 for their text.", runs[0].ts, [inst.key], ev0)
+    if routine:
+        return Finding("RR-H01", f"{inst.name} ran PowerShell {len(runs)} time(s) through its script runner "
+                       "(built-in inventory only)", "info", "likely", ["T1059.001"],
+                       f"The agent passes scripts to PowerShell over stdin ({span}), so 4688 never shows them. Its log "
+                       f"accounts for them: {routine}, and no script written in the console.", runs[0].ts,
+                       [inst.key], ev0)
+    return Finding("RR-H01", f"{inst.name} ran PowerShell {len(runs)} time(s) through its script runner "
+                   "(content not visible)", "medium", "possible", ["T1059.001"],
+                   f"The agent passes scripts to PowerShell over stdin ({span}), so 4688 never shows them, and its log "
+                   "is missing: built-in inventory and the operator's scripts look the same. Check PowerShell 4104 "
+                   "script blocks at these times.", runs[0].ts, [inst.key], ev0)
+
+
 def _first(ts_list):
     ts = [t for t in ts_list if t]
     return min(ts) if ts else None
@@ -221,17 +275,23 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
                             for i in instances]))
         out += _daisy_chain(instances, procs)
 
+    runner_runs: dict[str, list[EventRecord]] = {}
     for e in procs:
         img, parent, cmd, _orig = _proc_fields(e)
         own = _owner(instances, parent)
         child = (basename(img) or "").lower()
-        if own and child in SHELLS and not self_housekeeping(own.tool.name, cmd):
+        if own and child in SHELLS and agent_runner(own.tool.id, cmd):
+            runner_runs.setdefault(own.key, []).append(e)
+        elif own and child in SHELLS and not self_housekeeping(own.tool.name, cmd):
             out.append(Finding("RR-H01", f"{own.name} spawned {child}", "high", "confirmed",
                                ["T1059.001" if child in ("powershell.exe", "pwsh.exe") else
                                 "T1059.005" if child in ("wscript.exe", "cscript.exe") else "T1059.003"],
                                "A shell or script host started by the RMM agent: commands typed by the remote operator.",
                                e.ts, [own.key], [(f"{e.event_id}: {parent} -> {img} {cmd or ''}".strip(), e.source)]))
         target = _owner(instances, img) or (_owner(instances, _msi_target(cmd)) if child == "msiexec.exe" else None)
+        creator = _creator(procs, e) if target else None
+        if creator is not None and _owner(instances, _proc_fields(creator)[1]) is target:
+            target = None                # the agent's own script host relaunching it (Action1 'loggedonuser')
         if target and (basename(parent) or "").lower() in SCRIPT_HOSTS:
             out.append(Finding("RR-D03", f"{target.name} installed or started by a script host", "high", "confirmed",
                                ["T1059.005" if (basename(parent) or "").lower() in ("wscript.exe", "cscript.exe")
@@ -239,6 +299,10 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
                                "A VBS/JS/HTA or PowerShell script launched the RMM or its installer (seen in the "
                                "wscript-delivered ScreenConnect campaigns).", e.ts, [target.key],
                                [(f"{e.event_id}: {parent} -> {img} {cmd or ''}".strip(), e.source)]))
+
+    by_key = {i.key: i for i in instances}
+    for key, runs in runner_runs.items():
+        out.append(_runner_finding(by_key[key], sorted(runs, key=lambda e: (e.ts is None, e.ts))))
 
     out += _tooling(ev, instances, procs)
     out += _impairment(ev, instances)

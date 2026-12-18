@@ -261,7 +261,7 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 |---|---|---|
 | RR-D01 | RMM installer run from Downloads, Temp, browser cache or Outlook cache (MSI 1033 path, 4688, Prefetch, browser download, Zone.Identifier) | T1204.002, T1566.002 |
 | RR-D02 | Lure-named installer (invitation, eStatement, SSA, tax, invoice, gift card, W-9, "support"...) | T1204.002, T1036 |
-| RR-D03 | Installer started by wscript, cscript, mshta or a script (script-delivered RMM) | T1059.005, T1059.001 |
+| RR-D03 | Installer started by wscript, cscript, mshta or a script (script-delivered RMM); not when the tool itself started that script host (process chain) | T1059.005, T1059.001 |
 | RR-D04 | Victim-assisted access: Quick Assist or a portable support client, followed by an RMM install within N minutes | T1566.004, T1219.002 |
 | RR-D05 | Exploited RMM server (ScreenConnect CVE-2024-1709 SetupWizard, SimpleHelp CVE-2024-57727) when server artifacts are present | T1190 |
 
@@ -288,7 +288,7 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 ### Hands-on activity
 | ID | Hunt | ATT&CK |
 |---|---|---|
-| RR-H01 | Shell or script engine spawned by an RMM agent process | T1059.001, T1059.003 |
+| RR-H01 | Shell or script engine spawned by an RMM agent process. An agent's own stdin script runner (Action1 `-Command -`) is one line, judged by the tool's log: info (built-in only), high (console script), medium (no log) | T1059.001, T1059.003 |
 | RR-H02 | Commands in vendor logs (ScreenConnect, Atera interactive log, Remote Utilities terminal) with discovery content (whoami, nltest, net group "domain admins"...) | T1059, T1082, T1087.002, T1482 |
 | RR-H03 | File pushed to the endpoint through the RMM, then executed (transfer path matched to Prefetch, 4688 or Amcache) | T1105, T1204.002 |
 | RR-H04 | Known attacker tooling moved through the RMM (rclone, MEGA, ngrok, netscan, PsExec, mimikatz, WebBrowserPassView, HideUL, fake PIN prompt...) | T1105, T1588.002 |

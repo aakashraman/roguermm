@@ -1,4 +1,4 @@
-# Sources: docs/RMM-ARTIFACTS.md#action1 (SANS ISC 33400, KapeFiles, LOLRMM, Huntress daisy chaining 2026-03)
+# Sources: docs/RMM-ARTIFACTS.md#action1 (lab round 4 2026-12-18, SANS ISC 33400, KapeFiles, LOLRMM, Huntress daisy chaining 2026-03)
 id: action1
 name: Action1
 vendor: Action1 Corporation
@@ -14,13 +14,15 @@ detect:
   domains: ['*.action1.com']
 
 artifacts:
-  - {id: customer, kind: registry, status: verified,
-     path: 'HKLM\SOFTWARE\(WOW6432Node\)Action1\Agent', what: 'CustomerId: the organisation (tenant) that owns the agent'}
-  - {id: logs, kind: file, status: verified,
-     path: 'C:\Windows\Action1\logs\*.log', what: 'Service, connections, deployed jobs'}
+  - {id: customer, kind: registry, status: lab,
+     path: 'HKLM\SOFTWARE\WOW6432Node\Action1\Agent', what: 'CustomerId: the organisation (tenant) that owns the agent (the same key holds the agent PrivateKey: never read out)'}
+  - {id: logs, kind: file, status: lab,
+     path: 'C:\Windows\Action1\logs\action1_log_*.log', what: 'Tenant, agent ID and version (Starting CoreMain), cloud server, every script the console sends (COMMAND_S JSON; builtin yes = Action1 inventory)'}
+  - {id: first_install, kind: file, status: lab, path: 'C:\Windows\Action1\first_install', what: 'Install time (UTC)'}
+  - {id: previous_user, kind: file, status: lab, path: 'C:\Windows\Action1\previousUser.txt', what: 'Last logged-on user'}
   - {id: scripts, kind: file, status: verified,
-     path: 'C:\Windows\Action1\scripts\', what: 'Scripts pushed by the console (their full text)'}
-  - {id: service, kind: registry, status: verified, path: 'SYSTEM\...\Services\A1Agent', what: 'action1_agent.exe service'}
+     path: 'C:\Windows\Action1\scripts\', what: 'Scripts pushed by the console (their full text); empty in lab round 4 (no push ran)'}
+  - {id: service, kind: registry, status: lab, path: 'SYSTEM\...\Services\A1Agent', what: 'action1_agent.exe service'}
 
 capabilities:
   - {technique: T1072, what: Software deployment (used to push rogue ScreenConnect MSIs), look_for: [MSI installs started by action1_agent.exe, RMMs installed minutes after Action1]}

@@ -292,13 +292,16 @@ modified client can suppress events.
 | Controller | `HKLM\SOFTWARE\TacticalRMM`: **BaseURL, ApiURL**, AgentID, AgentPK, Token, MeshDir |
 | Log | `C:\Program Files\TacticalAgent\agent.log` (check-ins, scripts, commands) |
 
-### Action1 (V: SANS ISC 33400, LOLRMM, KAPE)
+### Action1 (Lab: agent 6.1.728.1, round 4, 2026-12-18; V: SANS ISC 33400, LOLRMM, KAPE)
 | Item | Location |
 |---|---|
-| Install | `C:\Windows\Action1\` (action1_agent.exe, action1_remote.exe, action1_connector.exe, `scripts\`, `rule_data\`) |
-| Service | `A1Agent` (`action1_agent.exe service`); 4688 `action1_agent.exe loggedonuser` |
-| Controller | `HKLM\SOFTWARE\Action1\Agent` **CustomerId** (org GUID) (also WOW6432Node) |
-| Logs | `C:\Windows\Action1\logs\*.log` (`action1_log_*.log`): service, connections, deployed jobs; **`scripts\` holds pushed scripts** |
+| Install | `C:\Windows\Action1\` (action1_agent.exe, action1_remote.exe, 7z.dll, sas.dll; folders `logs\`, `scripts\`, `batch_data\`, `running_batches\`, `package_downloads\`, `datasource_data\`, `rule_data\`, `keychain\`, `profiles\`) |
+| Service | `A1Agent` (`action1_agent.exe service`, LocalSystem, auto); MSI "Action1 Agent" (11707); 4688 `action1_agent.exe inst_token:<base64>` at install (**an enrolment token: redact it**) and `action1_agent.exe loggedonuser` (the agent in the user's session, started from its own PowerShell) |
+| Controller | `HKLM\SOFTWARE\WOW6432Node\Action1\Agent` **CustomerId** (org GUID), with `MSI`, `INSTALLDIR`, **`PrivateKey`, `Certificate` (never read out)**; `WOW6432Node\Action1` `agent.guid`, `system.id`, `disk.serial` |
+| Files | `first_install` (no extension): `{"first_install_timestamp": "yyyy/mm/dd HH:MM:SS"}` UTC; `previousUser.txt`: `HOST\user` (last logged-on user); `what_is_this.txt` (vendor notice) |
+| Logs | `logs\action1_log_<yyyy-mm-dd>_<HH-MM-SS>~<pid>.log`, lines `yymmdd HH:MM:SS+0000[1,<thread>] <message>`. `Starting CoreMain. Customer ID: <org>, service ID: <agent>, computer name: <host>, full version: <v>`; `Use address to server connection: server.<region>.action1.com:443` (Action1's cloud); `[ATPRules] COMMAND_S: {json}`: every script the console sends, as `data_sources[]` with `name`, `script_text` and **`"builtin": "yes"` for Action1's own inventory queries** (Installed Software, Antivirus Status...). A script without it was written in the console |
+| Execution | The agent runs every script as `powershell -NoLogo -NonInteractive -NoProfile -ExecutionPolicy Bypass -Command -` **with the script on stdin**: 4688 never shows it (lab: 48 runs in 20 min after install). Start-up probe: `-Command "$ExecutionContext.SessionState.LanguageMode"`. Script text is in the log (and 4104 if enabled) |
+| Not seen yet | Console scripts and software deployment (needs a verified account): `scripts\`, `batch_data\`, `running_batches\` stayed empty in the lab |
 | Network | `*.action1.com:443`, `a1-backend-packages.s3.amazonaws.com` |
 | Abuse | **Huntress 2026-03: used to push rogue ScreenConnect MSIs (daisy chain)**; Monti; PDF-invoice phishing (ISC 2026-10) |
 

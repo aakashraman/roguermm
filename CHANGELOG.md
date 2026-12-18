@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased: lab round 4 (Action1 agent 6.1)
+
+Action1 is now Lab-confirmed for install, tenant and the agent's own activity. The console script and software
+push could not run (the account needed verification): that part is replayed from the same formats. Each bug below
+is a regression test on a fictional host that copies the real formats (`tests/builders/action1_lab_host.py`,
+`test_lab_round4_action1.py`).
+
+- **No alarm per inventory query:** the agent runs its built-in inventory (Installed Software, Antivirus Status
+  and about 40 more) as `powershell ... -Command -` with the script on stdin. The lab got 48 high RR-H01 in 20
+  minutes. The runner's PowerShell is now one RR-H01 line: info when the log accounts for every run as built-in,
+  high when the log shows a script written in the console, medium when the log is missing.
+- **Scripts from the console are read from the log:** `[ATPRules] COMMAND_S` JSON carries every script the agent
+  runs; Action1's own carry `"builtin": "yes"`. Anything else is RR-H02 with its name and full text. A keyword rule
+  that took JSON log lines for deployments (a false "Operator ran 9 command scripts") is gone.
+- **No false RR-D03 for the agent relaunching itself:** `powershell -> action1_agent.exe loggedonuser`, where the
+  PowerShell is the agent's own, is not "started by a script host". RR-D03 now follows the process chain (4688
+  ProcessId -> NewProcessId, Sysmon ParentProcessGuid) and skips launches whose script host the tool started.
+- **New Action1 details:** agent ID, version and computer name (`Starting CoreMain`), the cloud server and region
+  (`server.<region>.action1.com`, never a block target; a server outside action1.com would be a controller),
+  install time (`first_install`), last logged-on user (`previousUser.txt`), the number of built-in queries run.
+  CustomerId is read from `WOW6432Node\Action1\Agent` first, with its source.
+- **Install token redacted:** `action1_agent.exe inst_token:<base64>` (an enrolment token) is masked in every
+  output. The agent's `PrivateKey`, in the same registry key as CustomerId, is never read out.
+
 ## Unreleased: lab round 3 (RustDesk 1.5.3)
 
 RustDesk is now Lab-confirmed. Each bug below is a regression test on a fictional host that copies the real

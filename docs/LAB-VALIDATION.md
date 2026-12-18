@@ -210,6 +210,18 @@ Not covered this round: the custom server (step 2) and the outgoing connection (
 - Whether scripts stay on disk after they run, and the file names.
 - The log folder and line format.
 
+**Answered (agent 6.1.728.1, 2026-12-18).** CustomerId is in `HKLM\SOFTWARE\WOW6432Node\Action1\Agent`, next to
+`MSI`, `INSTALLDIR` and the agent's `PrivateKey` and `Certificate` (never read out). `WOW6432Node\Action1` holds
+`agent.guid`. The agent lives in `C:\Windows\Action1\`; logs are `logs\action1_log_<date>_<time>~<pid>.log` with
+lines `yymmdd HH:MM:SS+0000[thread] message`. The log names the tenant, agent ID and version
+(`Starting CoreMain`), the cloud server (`server.<region>.action1.com:443`) and every script the console sends as
+JSON: the built-in inventory queries carry `"builtin": "yes"`. The agent passes scripts to
+`powershell -Command -` over stdin, so 4688 never shows the script. `first_install` holds the install time and
+`previousUser.txt` the last logged-on user. Formats are in `docs/RMM-ARTIFACTS.md`.
+Not covered this round: console scripts and software deployment need a verified account, so steps 2 and 3 did
+not run; `scripts\`, `batch_data\` and `running_batches\` stayed empty. RR-H02 for a real Action1 push is replayed
+from the same formats (a script without `"builtin": "yes"`), not seen live.
+
 ### Round 5: ScreenConnect (cloud trial)
 
 **Do**
@@ -375,7 +387,7 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 | 1 | AnyDesk 9.8.5 | 2026-12-06 | All shown after fixes | Both (see round 1) | Echoed password leaked into reports; transfers not read (UTF-16 no BOM, new line format); endpoint's own IP shown as attacker and block target; local --set-password shown as operator commands (RR-H02); "AnyDesk ( service)"; false "no log files" gap; sessions without seconds or auth; dirty Amcache now replayed from .LOG1/.LOG2 |
 | 2 | TeamViewer 15.84.6 | 2026-12-06 | All shown after fixes (no account e-mail: not signed in) | Both (see round 2) | 15.x transfers not read; TeamViewer's servers became controllers and block targets; the operator's private IP (UDP punch) was dropped; first seen was the vendor build time; whoami in the session not linked (new RR-H08) |
 | 3 | RustDesk 1.5.3 | 2026-12-06 | Service, unattended access, sessions, transfers after fixes; custom server and outgoing peer not done | Config, password, logs (see round 3) | Sessions and transfers not read (new formats, log\cm never scanned); first seen 2021 (installer-stamped drivers); last seen ignored the sessions; false RR-S02 for the versioned download name; false RR-H01 for RustDesk's own taskkill; linpeas.sh not flagged; RR-H08 slack caught the collection; the endpoint's own public IP (Handle intranet) kept out of the block list |
-| 4 | Action1 | | | | |
+| 4 | Action1 agent 6.1.728.1 | 2026-12-18 | Service and tenant after fixes; script and 7-Zip push not done (account not verified) | Registry, log folder and format; scripts on disk not seen (see round 4) | 48 false RR-H01 for the agent's built-in inventory PowerShell (one info line now); 5 false RR-D03 for the agent relaunching itself from its own PowerShell; false RR-H02 from JSON log lines; agent ID, version, cloud server, install time and last user not read; install token (inst_token) now redacted |
 | 5 | ScreenConnect | | | | |
 | 6 | Atera | | | | |
 | 7 | Splashtop | | | | |

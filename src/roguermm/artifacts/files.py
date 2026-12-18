@@ -20,6 +20,7 @@ from ..model import Evidence, FileEntry, SourceRef
 INTERESTING_EXT = {".exe", ".msi", ".dll", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".log", ".txt", ".trace",
                    ".conf", ".config", ".toml", ".ini", ".xml", ".json", ".db", ".html", ".msh", ".lnk", ".zip",
                    ".rar", ".7z", ".pf", ".lic"}
+INTERESTING_NAMES = {"first_install"}          # Action1: {"first_install_timestamp": "yyyy/mm/dd HH:MM:SS"} (UTC)
 MAX_FILES = 200_000
 # (folder under the system root, depth below it)
 SYSTEM_FOLDERS = [("Program Files", 4), ("Program Files (x86)", 4), ("ProgramData", 4), ("Windows\\Temp", 4),
@@ -81,7 +82,7 @@ def _walk(base: str, depth: int, win_prefix: str, rel_of, out: list, budget: lis
                     if d < depth:
                         stack.append((e.path, d + 1, wp + "\\" + e.name))
                     continue
-                if os.path.splitext(e.name)[1].lower() not in INTERESTING_EXT:
+                if os.path.splitext(e.name)[1].lower() not in INTERESTING_EXT and e.name.lower() not in INTERESTING_NAMES:
                     continue
                 st = e.stat(follow_symlinks=False)
             except OSError:

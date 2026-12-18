@@ -80,6 +80,11 @@ cli.py        triage | catalog | kb | attack
   log\server; transfers are `new write File` (in) / `new read File` (out) in log\cm. `Handle intranet from <ip>`
   is the ENDPOINT'S OWN public IP (operator behind the same router): never a block target. The lab's real public
   IP is in that log: never copy it.
+- Action1 6.1 (lab round 4): the agent runs EVERY script (its ~40 built-in inventory queries and the operator's)
+  as `powershell ... -Command -` over stdin, so 4688 never shows the script: `hunts.AGENT_RUNNER` folds those into
+  one RR-H01 line, judged by the log. The log's `COMMAND_S` JSON has the script text; `"builtin": "yes"` = Action1's
+  own. `WOW6432Node\Action1\Agent` holds the agent's PrivateKey next to CustomerId: never read it out.
+  `inst_token:<b64>` in the install 4688 is redacted. The lab's org and agent IDs are in the logs: never copy them.
 - Installer-stamped files (created == modified, whole seconds) more than a day older than every other trace are
   left out of first seen (`detect.stamped`). Last seen includes parser session ends, transfers and commands.
 - RR-H08 links Prefetch runs within the session plus 5 s only: the responder's collection can start 10 s after.
