@@ -1,13 +1,16 @@
 """Fictional hosts for MeshCentral and PDQ Deploy (built from public sources, not lab-tested). Every value is invented:
 documentation IPs (RFC 5737), private LAN ranges, .test domains, made-up accounts and SIDs.
 
-MESH-WS05  a MeshCentral agent installed by the operator from C:\\Users\\Public, answering to the operator's own
-           server; two console shells: an Admin Shell (MeshUserTask UserId S-1-5-18) and a User Shell (the user's
-           SID). The agent's binary was also copied under another name (Amcache Product keeps it).
+MESH-WS05  a MeshCentral agent installed by lab.user from C:\\Users\\Public, answering to the operator's own server.
+           Event shapes follow lab round 11 (agent 2026-Feb-15): TaskScheduler 106 (UserContext = the machine
+           account that registered the task) comes just BEFORE 4698; svchost runs 'MeshAgent.exe -b64exec
+           <win-dispatcher>' which starts conhost and the shell; the agent polls idle time every 5 minutes with
+           another -b64exec (win-deskutils). The agent's binary was also copied under another name (Amcache).
   04:30:00  C:\\Users\\Public\\meshagent64.exe -fullinstall (parent explorer.exe, user lab.user)
-  04:30:02  7045 'Mesh Agent' -> C:\\Program Files\\Mesh Agent\\MeshAgent.exe
-  04:40:00  4698 \\MeshUserTask (S-1-5-18), 4699 35 ms later, TaskScheduler 106 too; 04:40:01 cmd.exe under the agent
-  04:42:00  4698 \\MeshUserTask (lab.user's SID); 04:42:01 powershell.exe under the agent
+  04:30:02  7045 'Mesh Agent' -> MeshAgent.exe --installedByUser="<lab.user's SID>"; firewall rule (inbound UDP)
+  04:35:00  idle-time poll (background, not a shell)
+  04:40:00  Admin Shell: 106, 4698 (S-1-5-18), 4699; cmd.exe (SYSTEM label) -> whoami, hostname
+  04:42:00  User Shell: 106, 4698 (lab.user's SID), 4699; powershell.exe -> net user
 
 PDQ-CON01  a PDQ Deploy console (installed long before). Database.db holds two deployments; times are the console's
            local time (UTC-7, from the audit log's Created offset):
@@ -34,6 +37,9 @@ MESH_HOST, MESH_USER = "MESH-WS05", "lab.user"
 MESH_SID = "S-1-5-21-1111111111-2222222222-3333333333-1001"
 MESH_SERVER = "mesh.example-ops.test"
 MESH_DIR = "C:\\Program Files\\Mesh Agent"
+FW_RULE = ("v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|Profile=Domain|Profile=Private|Profile=Public|"
+           f"App={MESH_DIR}\\MeshAgent.exe|Name=Mesh Agent WebRTC Traffic|Desc=Mesh Central Agent WebRTC P2P Traffic|"
+           "Edge=TRUE|")
 MSH = (f"MeshName=IT Support\r\nMeshType=2\r\nMeshID=0x{'AB' * 24}\r\nServerID={'CD' * 24}\r\n"
        f"MeshServer=wss://{MESH_SERVER}:443/agent.ashx\r\n").encode()
 
@@ -53,35 +59,80 @@ def _p(n, ts, exe, cmd, parent, pid, ppid, user):
                 "ProcessId": ppid, "SubjectUserName": user})
 
 
-def _task_xml(user_id: str) -> str:
+def _task_xml(user_id: str, port: str) -> str:
     return ("<?xml version=\"1.0\" encoding=\"UTF-16\"?><Task><Triggers><TimeTrigger><StartBoundary>"
-            "2021-01-01T00:00:00</StartBoundary></TimeTrigger></Triggers><Principals><Principal id=\"Author\">"
-            f"<UserId>{user_id}</UserId><RunLevel>HighestAvailable</RunLevel></Principal></Principals><Actions>"
-            f"<Exec><Command>{MESH_DIR}\\MeshAgent.exe</Command><Arguments>-b64exec "
-            "ZmFrZS1iYXNlNjQtZm9yLXRlc3Rz</Arguments></Exec></Actions></Task>")
+            "2021-01-01T00:00</StartBoundary></TimeTrigger></Triggers><Principals><Principal id=\"Author\">"
+            f"<UserId>{user_id}</UserId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals><Actions>"
+            f"<Exec><Command>{MESH_DIR}\\MeshAgent.exe</Command><Arguments>{_b64(_shell_js(port))}</Arguments>"
+            "</Exec></Actions></Task>")
+
+
+def _shell_js(port: str) -> str:
+    return f"require('win-console').hide();require('win-dispatcher').connect('{port}');"
+
+
+IDLE_JS = "var x;try{x=require('win-deskutils').dispatch('idle', 'getSeconds', []);}catch(z){}process.exit(0);"
+
+
+def _b64(js: str) -> str:
+    import base64
+    return "-b64exec " + base64.b64encode(js.encode()).decode()
+
+
+def _label(e, label):
+    e.data["MandatoryLabel"] = label
+    return e
 
 
 def mesh_events() -> list:
     agent = f"{MESH_DIR}\\MeshAgent.exe"
     sec = "Microsoft-Windows-Security-Auditing"
+    ts_ = "Microsoft-Windows-TaskScheduler"
+    tsch = "Microsoft-Windows-TaskScheduler/Operational"
+    cmd, ps = "C:\\Windows\\System32\\cmd.exe", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+    host = "C:\\Windows\\system32\\conhost.exe"
+    sysl, medl = "S-1-16-16384", "S-1-16-8192"
     return [
         _p(901, "2026-05-06T04:30:00", "C:\\Users\\Public\\meshagent64.exe",
            "C:\\Users\\Public\\meshagent64.exe -fullinstall", "C:\\Windows\\explorer.exe", "0x500", "0x400", MESH_USER),
         _ev(902, "2026-05-06T04:30:02", "Service Control Manager", 7045, "System",
             {"ServiceName": "Mesh Agent", "ImagePath": f'"{agent}"', "AccountName": "LocalSystem"}),
-        _ev(903, "2026-05-06T04:40:00", sec, 4698, "Security",
-            {"TaskName": "\\MeshUserTask", "TaskContent": _task_xml("S-1-5-18"), "SubjectUserName": "MESH-WS05$"}),
-        _ev(904, "2026-05-06T04:40:00.035", sec, 4699, "Security", {"TaskName": "\\MeshUserTask"}),
-        _ev(905, "2026-05-06T04:40:00.100", "Microsoft-Windows-TaskScheduler", 106,
-            "Microsoft-Windows-TaskScheduler/Operational", {"TaskName": "\\MeshUserTask", "UserContext": "SYSTEM"}),
-        _p(906, "2026-05-06T04:40:00.500", agent, f"{agent} -b64exec ZmFrZS1iYXNlNjQtZm9yLXRlc3Rz",
-           agent, "0x700", "0x600", "SYSTEM"),
-        _p(907, "2026-05-06T04:40:01", "C:\\Windows\\System32\\cmd.exe", "cmd.exe", agent, "0x710", "0x700", "SYSTEM"),
-        _ev(908, "2026-05-06T04:42:00", sec, 4698, "Security",
-            {"TaskName": "\\MeshUserTask", "TaskContent": _task_xml(MESH_SID), "SubjectUserName": "MESH-WS05$"}),
-        _ev(909, "2026-05-06T04:42:00.035", sec, 4699, "Security", {"TaskName": "\\MeshUserTask"}),
-        _p(910, "2026-05-06T04:42:01", "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
-           "powershell.exe", agent, "0x810", "0x800", MESH_USER),
+        _p(903, "2026-05-06T04:30:03", agent, f'"{agent}" --installedByUser="{MESH_SID}"',
+           "C:\\Windows\\System32\\services.exe", "0x600", "0x2a0", "MESH-WS05$"),
+        # idle-time poll: background, never a shell
+        _p(904, "2026-05-06T04:35:00", agent, f"MeshAgent.exe {_b64(IDLE_JS)}", agent, "0x650", "0x600", "MESH-WS05$"),
+        _p(905, "2026-05-06T04:35:00.004", host, f"\\??\\{host} 0xffffffff -ForceV1", agent, "0x651", "0x650",
+           "MESH-WS05$"),
+        # Admin Shell
+        _ev(910, "2026-05-06T04:40:00", ts_, 106, tsch, {"TaskName": "\\MeshUserTask",
+                                                         "UserContext": "WORKGROUP\\MESH-WS05$"}),
+        _ev(911, "2026-05-06T04:40:00.0002", sec, 4698, "Security",
+            {"TaskName": "\\MeshUserTask", "TaskContent": _task_xml("S-1-5-18", "2735"),
+             "SubjectUserName": "MESH-WS05$"}),
+        _p(912, "2026-05-06T04:40:00.008", agent, f'"{agent}" {_b64(_shell_js("2735"))}',
+           "C:\\Windows\\System32\\svchost.exe", "0x700", "0x640", "MESH-WS05$"),
+        _ev(913, "2026-05-06T04:40:00.015", sec, 4699, "Security", {"TaskName": "\\MeshUserTask"}),
+        _p(914, "2026-05-06T04:40:00.160", host, f"\\\\?\\{host} --headless --width 235", agent, "0x701", "0x700",
+           "MESH-WS05$"),
+        _label(_p(915, "2026-05-06T04:40:00.170", cmd, cmd, agent, "0x710", "0x700", "MESH-WS05$"), sysl),
+        _p(916, "2026-05-06T04:40:07", "C:\\Windows\\System32\\whoami.exe", "whoami", cmd, "0x711", "0x710",
+           "MESH-WS05$"),
+        _p(917, "2026-05-06T04:40:09", "C:\\Windows\\System32\\HOSTNAME.EXE", "hostname", cmd, "0x712", "0x710",
+           "MESH-WS05$"),
+        # User Shell
+        _ev(920, "2026-05-06T04:42:00", ts_, 106, tsch, {"TaskName": "\\MeshUserTask",
+                                                         "UserContext": "WORKGROUP\\MESH-WS05$"}),
+        _ev(921, "2026-05-06T04:42:00.0002", sec, 4698, "Security",
+            {"TaskName": "\\MeshUserTask", "TaskContent": _task_xml(MESH_SID, "4657"),
+             "SubjectUserName": "MESH-WS05$"}),
+        _p(922, "2026-05-06T04:42:00.008", agent, f'"{agent}" {_b64(_shell_js("4657"))}',
+           "C:\\Windows\\System32\\svchost.exe", "0x800", "0x640", "MESH-WS05$"),
+        _ev(923, "2026-05-06T04:42:00.015", sec, 4699, "Security", {"TaskName": "\\MeshUserTask"}),
+        _label(_p(924, "2026-05-06T04:42:00.170", ps, ps, agent, "0x810", "0x800", MESH_USER), medl),
+        _p(925, "2026-05-06T04:42:05", "C:\\Windows\\System32\\net.exe", "net user", ps, "0x811", "0x810", MESH_USER),
+        # not the operator: a later cmd.exe the user opened from Explorer
+        _p(930, "2026-05-06T04:50:00", cmd, "cmd.exe /c ver", "C:\\Windows\\explorer.exe", "0x900", "0x400",
+           MESH_USER),
     ]
 
 
@@ -102,8 +153,13 @@ def build_mesh_host(dest: Path) -> Path:
     system.key("Select").dword("Current", 1)
     cs = system.key("ControlSet001")
     cs.key("Control\\ComputerName\\ComputerName").sz("ComputerName", MESH_HOST)
-    cs.key("Services\\Mesh Agent", utc("2026-05-06T04:30:02Z")).sz("ImagePath", f'"{MESH_DIR}\\MeshAgent.exe"') \
+    cs.key("Services\\Mesh Agent", utc("2026-05-06T04:30:02Z")) \
+        .sz("ImagePath", f'"{MESH_DIR}\\MeshAgent.exe" --installedByUser="{MESH_SID}"') \
         .sz("DisplayName", "Mesh Agent").dword("Start", 2).dword("Type", 0x10).sz("ObjectName", "LocalSystem")
+    cs.key("Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules") \
+        .sz("{00000000-0000-4000-8000-00000000fe01}", FW_RULE) \
+        .sz("{00000000-0000-4000-8000-00000000fe02}", "v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=3389|"
+                                                       "App=%SystemRoot%\\system32\\svchost.exe|Name=Remote Desktop|")
     write_hive(system, cfg / "SYSTEM", "SYSTEM", when)
     soft = Key("ROOT", when)
     soft.key("Microsoft\\Windows NT\\CurrentVersion").sz("ProductName", "Windows 10 Enterprise").sz("CurrentBuild",

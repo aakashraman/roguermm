@@ -49,20 +49,79 @@ def target(tmp_path_factory):
 
 # --------------------------------------------------------------------------------------------- MeshCentral
 def test_each_console_shell_is_a_session_with_its_account(mesh):
-    """MeshUserTask (4698) UserId: S-1-5-18 = Admin Shell, a user SID = User Shell. 4699 and TaskScheduler 106 for
-    the same shell are not counted twice."""
+    """4698 UserId: S-1-5-18 = Admin Shell, a user SID = User Shell. TaskScheduler 106 comes first but names the
+    machine account that registered the task (lab round 11): 4698 wins, and 4699 is not a second shell."""
     d = tool(mesh[1], "meshagent").detail
     got = [(s.start.strftime("%H:%M:%S"), s.auth) for s in d.sessions]
     assert got == [("04:40:00", "Admin Shell as SYSTEM (MeshUserTask, 4698)"),
                    ("04:42:00", f"User Shell as {h.MESH_USER} (MeshUserTask, 4698)")]
     assert d.settings["console_shells"] == f"Admin Shell as SYSTEM x1, User Shell as {h.MESH_USER} x1"
+    assert not any("MESH-WS05$" in s.auth for s in d.sessions)
     (h06,) = mine(mesh[1], "RR-H06")
     assert "Admin Shell as SYSTEM" in h06.evidence[0][0]
 
 
-def test_shells_under_the_agent_are_rr_h01(mesh):
-    titles = sorted(f.title for f in mine(mesh[1], "RR-H01"))
-    assert titles == ["MeshAgent (MeshCentral) spawned cmd.exe", "MeshAgent (MeshCentral) spawned powershell.exe"]
+def test_what_the_operator_typed_in_each_shell(mesh):
+    """The shell's children are the session's commands; conhost, the shell itself and a later cmd.exe from Explorer
+    are not."""
+    d = tool(mesh[1], "meshagent").detail
+    got = [(c.ts.strftime("%H:%M:%S"), c.text, c.via) for c in d.commands if c.kind == "operator"]
+    assert got == [("04:40:07", "whoami", "MeshCentral console Admin Shell (child of the shell)"),
+                   ("04:40:09", "hostname", "MeshCentral console Admin Shell (child of the shell)"),
+                   ("04:42:05", "net user", "MeshCentral console User Shell (child of the shell)")]
+    (h02,) = mine(mesh[1], "RR-H02")
+    assert h02.severity == "high"
+
+
+def test_shells_without_task_auditing(tmp_path):
+    """No 4698 (Other Object Access auditing off): 106's UserContext is the machine account, so the shell process
+    says who it ran as: the SYSTEM integrity label = Admin Shell, the user = User Shell."""
+    h.build_mesh_host(tmp_path)
+    ev = load_all(tmp_path)
+    ev.events += [e for e in h.mesh_events() if e.event_id not in (4698, 4699)]
+    d = tool(analyze(ev), "meshagent").detail
+    assert [s.auth for s in d.sessions] == ["Admin Shell as SYSTEM (MeshUserTask, 106)",
+                                            f"User Shell as {h.MESH_USER} (MeshUserTask, 106)"]
+
+
+def test_shells_from_the_helper_alone(tmp_path):
+    """No task events at all (TaskScheduler log off too): the -b64exec win-dispatcher helper still marks each shell.
+    The idle-time poll (-b64exec win-deskutils) is never a shell."""
+    h.build_mesh_host(tmp_path)
+    ev = load_all(tmp_path)
+    ev.events += [e for e in h.mesh_events() if e.event_id == 4688]
+    d = tool(analyze(ev), "meshagent").detail
+    assert [(s.start.strftime("%H:%M:%S"), s.auth) for s in d.sessions] == [
+        ("04:40:00", "Admin Shell as SYSTEM (-b64exec helper, 4688)"),
+        ("04:42:00", f"User Shell as {h.MESH_USER} (-b64exec helper, 4688)")]
+    assert len([c for c in d.commands if c.kind == "operator"]) == 3
+
+
+def test_b64exec_decoding():
+    from roguermm.parsers.top10 import mesh_b64
+    assert "win-dispatcher" in mesh_b64(f'"x.exe" {h._b64(h._shell_js("2735"))}')
+    assert "win-deskutils" in mesh_b64(f"MeshAgent.exe {h._b64(h.IDLE_JS)}")
+    assert mesh_b64("MeshAgent.exe -b64exec !!!notbase64") is None
+
+
+def test_installed_by_and_firewall_rule(mesh):
+    """The service command line names the installing account (--installedByUser), and -fullinstall opened an
+    inbound UDP rule for the agent (RR-P07). The Remote Desktop rule (svchost) is not the agent's."""
+    a = mesh[1]
+    assert tool(a, "meshagent").detail.settings["installed_by"] == f"{h.MESH_USER} ({h.MESH_SID})"
+    (p07,) = mine(a, "RR-P07")
+    assert p07.title == "MeshAgent (MeshCentral) has 1 inbound firewall rule(s): Mesh Agent WebRTC Traffic"
+    assert p07.techniques[0] == "T1686.003"
+    assert p07.evidence[0][0] == ("rule Mesh Agent WebRTC Traffic: In Allow UDP Domain,Private,Public "
+                                  "C:\\Program Files\\Mesh Agent\\MeshAgent.exe")
+    assert "FirewallRules" in p07.evidence[0][1].locator
+
+
+def test_firewall_rule_parser():
+    from roguermm.artifacts.registry import parse_firewall_rule
+    r = parse_firewall_rule(h.FW_RULE)
+    assert (r["action"], r["dir"], r["protocol"], r["profile"]) == ("Allow", "In", "17", "Domain,Private,Public")
+    assert r["app"] == "C:\\Program Files\\Mesh Agent\\MeshAgent.exe"
 
 
 def test_fullinstall_from_a_staging_folder(mesh):

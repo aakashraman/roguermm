@@ -21,12 +21,18 @@ artifacts:
      path: '<agent folder>\MeshAgent.msh (or <renamed>.msh)',
      what: 'MeshServer=wss://<host>:<port>/agent.ashx (the controller), MeshID (device group), ServerID, MeshName'}
   - {id: db, kind: file, status: verified, path: '<agent folder>\MeshAgent.db', what: 'Cached MeshServer, ServerID, NodeID'}
-  - {id: registry, kind: registry, status: verified, path: 'HKLM\SOFTWARE\Open Source\<service name>',
-     what: 'MeshServerUrl (same wss:// server as the .msh: second source if the .msh was changed), NodeId'}
-  - {id: install, kind: process, status: verified, path: '4688 / Sysmon 1',
+  - {id: registry, kind: registry, status: lab, path: 'HKLM\SOFTWARE\Open Source\<service name>',
+     what: 'MeshServerUrl (same wss:// server as the .msh: second source if the .msh was changed), NodeId, MeshId, MeshServerId, AgentHash, CommitDate (agent build); Open Source\MeshAgent2 holds KeyStore'}
+  - {id: installed_by, kind: registry, status: lab, path: 'HKLM\SYSTEM\...\Services\Mesh Agent',
+     what: 'ImagePath ends with --installedByUser="<SID>" (also the _InstalledBy value): the account that ran the installer'}
+  - {id: firewall, kind: registry, status: lab, path: 'HKLM\SYSTEM\...\SharedAccess\Parameters\FirewallPolicy\FirewallRules',
+     what: '-fullinstall adds "Mesh Agent WebRTC Traffic": inbound UDP allow for MeshAgent.exe on all profiles (RR-P07)'}
+  - {id: install, kind: process, status: lab, path: '4688 / Sysmon 1',
      what: '<agent>.exe -fullinstall: the install, from wherever the operator staged it (C:\Users\Public\, Temp)'}
-  - {id: shell_task, kind: evtx, status: unverified, path: 'Security 4698 / 4699 \MeshUserTask; TaskScheduler 106 / 141',
-     what: 'Each console shell: the agent creates MeshUserTask, starts it and deletes it within ~35 ms. The task UserId is S-1-5-18 for an Admin Shell (SYSTEM) or the user SID for a User Shell. The task runs a second agent with -b64exec, which starts cmd / powershell'}
+  - {id: shell_task, kind: evtx, status: lab, path: 'Security 4698 / 4699 \MeshUserTask; TaskScheduler 106 / 140 / 200 / 141',
+     what: 'Each console shell: the agent creates MeshUserTask, starts it and deletes it within ~15 ms. 4698 TaskContent UserId is S-1-5-18 for an Admin Shell (SYSTEM) or the user SID for a User Shell. TaskScheduler 106 UserContext is the machine account that registered it, not the shell account. svchost runs MeshAgent.exe -b64exec <base64 of win-dispatcher.connect>, which starts conhost and cmd.exe; what the operator types runs under that cmd.exe'}
+  - {id: idle_poll, kind: process, status: lab, path: '4688 / Sysmon 1',
+     what: 'Every 5 minutes MeshAgent.exe starts MeshAgent.exe -b64exec <base64 of win-deskutils idle getSeconds>: the idle time the console shows. Background, not an operator'}
   - {id: rename, kind: process, status: verified, path: 'services, binaries',
      what: 'Storm-2570 and others rename the agent binary and service: the .msh next to it still names the server'}
 

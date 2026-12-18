@@ -88,8 +88,10 @@ cli.py        triage | catalog | kb | attack
 - PDQ Deploy (not lab-tested): Database.db times are the CONSOLE'S LOCAL time (convert with the audit log offset,
   else ActiveTimeBias); open a COPY with its -wal/-shm, never the evidence. Console package commands are
   `kind="package"` (RR-H09), not operator commands (RR-H02); the target's runner children are. 5145 is not loaded.
-- MeshCentral shells (not lab-tested): \MeshUserTask 4698 UserId S-1-5-18 = Admin Shell, a user SID = User Shell;
-  4699 / TaskScheduler 106 for the same shell are deduped within 2 s.
+- MeshCentral shells (lab round 11): \MeshUserTask 4698 UserId S-1-5-18 = Admin Shell, a user SID = User Shell.
+  TaskScheduler 106 comes FIRST and its UserContext is the machine account (the registrar): never label from it.
+  Commands = the tree under 'MeshAgent.exe -b64exec <win-dispatcher>'; the 5-minute win-deskutils -b64exec is the
+  idle poll, not a shell.
 - Installer-stamped files (created == modified, whole seconds) more than a day older than every other trace are
   left out of first seen (`detect.stamped`). Last seen includes parser session ends, transfers and commands.
 - RR-H08 links Prefetch runs within the session plus 5 s only: the responder's collection can start 10 s after.

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: lab round 11 (MeshCentral agent build 2026-Feb-15)
+
+- **Shell labels:** TaskScheduler 106 is logged before 4698 and names the machine account that registered the task,
+  so both shells read "User Shell as <machine account>". 4698's UserId now wins; without 4698, the shell process's
+  integrity label or user says who it ran as; without any task event, the `-b64exec` win-dispatcher helper still
+  marks the shell.
+- **Shell commands:** what the operator typed (whoami, hostname) is read from the helper's process tree, per shell
+  (RR-H02). The 5-minute idle-time poll (`-b64exec` win-deskutils) is recognised and ignored.
+- **Installer and IDs:** `installed_by` from the service's `--installedByUser="<SID>"`; MeshId, MeshServerId and the
+  agent build from `Open Source\<service>`.
+- **New RR-P07 (T1686.003):** an inbound Windows Firewall allow rule for an RMM binary, from the SYSTEM hive's
+  FirewallRules, one finding per tool. MeshAgent `-fullinstall` adds one; re-triage also found AnyDesk's,
+  TeamViewer's, RustDesk's and ZeroTier's in rounds 0-4 (no other finding changed).
+
 ## Unreleased: PDQ Deploy and MeshCentral shells
 
 Built from public sources (PDQ docs, CISA AA25-071A, The DFIR Report, MeshCentral docs, Wazuh), on fictional hosts

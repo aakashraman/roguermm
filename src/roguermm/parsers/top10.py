@@ -8,6 +8,8 @@ stealth and unattended access, and what the operator did (sessions, scripts, tra
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 import re
@@ -16,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from ..model import SourceRef
+from ..util import redact_secrets
 from . import Command, Controller, Session, ToolDetail, Transfer
 from .common import files, first_time, first_value, ips, read_text, utc
 
@@ -303,6 +306,17 @@ def meshagent(ev, inst) -> ToolDetail:
                 d.controllers.append(c)
             if get.get("nodeid"):
                 d.settings["node_id"] = str(get["nodeid"])[:64]
+            for k, label in (("meshid", "mesh_id"), ("meshserverid", "server_id"), ("commitdate", "agent_build")):
+                if get.get(k):
+                    d.settings.setdefault(label, str(get[k])[:64])
+    # --installedByUser="<SID>" on the service command line (also the service's _InstalledBy value): the account that
+    # ran the installer (lab round 11)
+    for s in ev.services:
+        m = re.search(r'--installedByUser="?(S-1-[\d-]+)', s.image_path or "", re.I)
+        if m and s.name in names:
+            sid = m.group(1)
+            prof = ev.sid_profiles.get(sid, "")
+            d.settings.setdefault("installed_by", f"{prof.rsplit(chr(92), 1)[-1]} ({sid})" if prof else sid)
     _mesh_install_and_shells(ev, d)
     d.controllers = _dedupe(d.controllers)
     return d
@@ -310,51 +324,119 @@ def meshagent(ev, inst) -> ToolDetail:
 
 MESH_TASK = re.compile(r"\\MeshUserTask$", re.I)
 MESH_USERID = re.compile(r"<UserId>\s*([^<]+?)\s*</UserId>", re.I)
+MESH_B64 = re.compile(r"(?:^|\s)-b64exec\s+([A-Za-z0-9+/=]+)", re.I)
+SYSTEM_LABEL = "S-1-16-16384"                    # 4688 MandatoryLabel of a SYSTEM-integrity process
+
+
+def mesh_b64(cmd: str) -> str | None:
+    """The JavaScript a MeshAgent '-b64exec <base64>' helper runs (lab round 11): win-dispatcher.connect = the helper
+    behind a console shell; win-deskutils ... getSeconds = the idle-time poll every 5 minutes (background)."""
+    m = MESH_B64.search(cmd or "")
+    if not m:
+        return None
+    try:
+        return base64.b64decode(m.group(1) + "=" * (-len(m.group(1)) % 4)).decode("utf-8", "replace")
+    except (ValueError, binascii.Error):
+        return None
+
+
+def _pid(e, key):
+    return str(e.data.get(key) or "").lower() or None
 
 
 def _mesh_install_and_shells(ev, d: ToolDetail) -> None:
     """The install (<agent>.exe -fullinstall, from wherever it was staged) and every shell opened from the console.
-    MeshCentral starts a shell through a scheduled task it creates, runs and deletes within ~35 ms: \\MeshUserTask
-    (4698 / 4699, or TaskScheduler 106 / 141). The task's UserId says which shell: S-1-5-18 = Admin Shell (SYSTEM),
-    a user SID = User Shell as that user. Each one is a session; its commands are the agent's cmd / powershell
-    children (RR-H01)."""
+    Lab round 11 (agent 2026-Feb-15): MeshCentral starts a console shell through a scheduled task it creates, runs and
+    deletes within ~15 ms: \\MeshUserTask (4698 / 4699, TaskScheduler 106 / 140 / 200 / 141). The task runs
+    'MeshAgent.exe -b64exec <win-dispatcher.connect>', which starts the shell (cmd.exe) and conhost.
+
+    Who the shell runs as: 4698 TaskContent <UserId> (S-1-5-18 = Admin Shell, a user SID = User Shell). TaskScheduler
+    106 UserContext is the account that REGISTERED the task (the machine account), not the shell's: without 4698 the
+    shell process's own integrity label / user says it. 106 is logged before 4698, so 4698 wins inside each shell.
+    Every process under the shell (whoami, hostname...) is an operator command of that session."""
     from ..util import is_user_writable
-    shells, seen = [], []
-    for e in ev.events:
-        prov = e.provider.lower()
-        if (prov == "microsoft-windows-security-auditing" and e.event_id == 4688) or \
-                (prov == "microsoft-windows-sysmon" and e.event_id == 1):
-            cmd = str(e.data.get("CommandLine") or "")
-            if re.search(r"(?:^|\s)-{1,2}fullinstall\b", cmd, re.I):
-                img = str(e.data.get("NewProcessName") or e.data.get("Image") or "")
-                d.settings.setdefault("installed_with", f"{img} -fullinstall at {e.ts:%Y-%m-%d %H:%M:%S} UTC"
-                                      if e.ts else f"{img} -fullinstall")
-                if is_user_writable(img):
-                    d.notes.append(f"Agent installed from a user-writable folder: {img} (staged, not an IT "
-                                   "deployment path)")
-            continue
-        name = str(e.data.get("TaskName") or "")
-        if not MESH_TASK.search(name):
-            continue
-        if prov == "microsoft-windows-security-auditing" and e.event_id == 4698:
-            m = MESH_USERID.search(str(e.data.get("TaskContent") or ""))
-            who = m.group(1) if m else None
-        elif prov == "microsoft-windows-taskscheduler" and e.event_id == 106:
-            who = str(e.data.get("UserContext") or "") or None
+    procs = sorted((e for e in ev.events if e.ts and (
+        (e.provider.lower() == "microsoft-windows-security-auditing" and e.event_id == 4688)
+        or (e.provider.lower() == "microsoft-windows-sysmon" and e.event_id == 1))), key=lambda e: e.ts)
+    for e in procs:
+        cmd = str(e.data.get("CommandLine") or "")
+        if re.search(r"(?:^|\s)-{1,2}fullinstall\b", cmd, re.I):
+            img = str(e.data.get("NewProcessName") or e.data.get("Image") or "")
+            d.settings.setdefault("installed_with", f"{img} -fullinstall at {e.ts:%Y-%m-%d %H:%M:%S} UTC")
+            if is_user_writable(img):
+                d.notes.append(f"Agent installed from a user-writable folder: {img} (staged, not an IT "
+                               "deployment path)")
+    # one shell = the task events within 2 s of each other, plus its -b64exec win-dispatcher helper
+    tasks = sorted((e for e in ev.events if e.ts and MESH_TASK.search(str(e.data.get("TaskName") or ""))
+                    and ((e.event_id == 4698 and e.provider.lower() == "microsoft-windows-security-auditing")
+                         or (e.event_id == 106 and e.provider.lower() == "microsoft-windows-taskscheduler"))),
+                   key=lambda e: e.ts)
+    helpers = [e for e in procs if "win-dispatcher" in (mesh_b64(str(e.data.get("CommandLine") or "")) or "")]
+    groups: list[list] = []
+    for e in tasks + helpers:
+        g = next((g for g in groups if abs((g[0].ts - e.ts).total_seconds()) <= 2), None)
+        if g is None:
+            groups.append([e])
         else:
-            continue                                  # 4699 / 141: the deletion, ~35 ms later
-        if e.ts and any(abs((e.ts - t).total_seconds()) <= 2 for t in seen):
-            continue                                  # the same shell in Security and TaskScheduler
-        seen.append(e.ts)
+            g.append(e)
+    groups.sort(key=lambda g: min(x.ts for x in g))
+    shells = []
+    for n, g in enumerate(groups):
+        t4698 = next((x for x in g if x.event_id == 4698), None)
+        anchor = t4698 or next((x for x in g if x.event_id == 106), None) or g[0]
+        helper = next((x for x in g if x in helpers), None)
+        nxt = min(x.ts for x in groups[n + 1]) if n + 1 < len(groups) else anchor.ts + timedelta(hours=4)
+        tree = _mesh_tree(procs, helper, nxt) if helper else []
+        shell = next((p for p in tree if not str(p.data.get("NewProcessName") or p.data.get("Image") or "")
+                      .lower().endswith("conhost.exe")), None)
+        who = None
+        if t4698:
+            m = MESH_USERID.search(str(t4698.data.get("TaskContent") or ""))
+            who = m.group(1) if m else None
+        if who is None and shell is not None:          # no 4698: the shell process says who it runs as
+            if str(shell.data.get("MandatoryLabel") or "").upper() == SYSTEM_LABEL:
+                who = "S-1-5-18"
+            else:                                      # Sysmon User; 4688 TargetUserName is '-' here and the
+                u = next((str(shell.data.get(k)) for k in ("User", "TargetUserName", "SubjectUserName")  # helper
+                          if shell.data.get(k) and str(shell.data.get(k)) not in ("-", "")), "")  # runs as the user
+                who = None if not u or u.endswith("$") else u
         system = (who or "").upper() in ("S-1-5-18", "SYSTEM", "NT AUTHORITY\\SYSTEM")
-        user = None if system else (ev.sid_profiles.get(who or "", "").rsplit("\\", 1)[-1] or who)
-        label = "Admin Shell as SYSTEM" if system else f"User Shell as {user or 'the logged-on user'}"
+        user = None if system or who is None else (ev.sid_profiles.get(who, "").rsplit("\\", 1)[-1] or who)
+        label = ("Admin Shell as SYSTEM" if system else f"User Shell as {user}" if user
+                 else "console shell (account unknown)")
+        how = "MeshUserTask" if anchor is not helper else "-b64exec helper"
         shells.append(label)
-        d.sessions.append(Session(start=e.ts, end=None, operator=None, remote=None, source=e.source,
-                                  auth=f"{label} (MeshUserTask, {e.event_id})"))
+        cmds = [p for p in tree if p is not shell
+                and not str(p.data.get("NewProcessName") or p.data.get("Image") or "").lower().endswith("conhost.exe")]
+        for p in cmds:
+            text = redact_secrets(str(p.data.get("CommandLine") or "").strip()) or \
+                str(p.data.get("NewProcessName") or p.data.get("Image") or "")
+            d.commands.append(Command(ts=p.ts, text=text, source=p.source,
+                                      via=f"MeshCentral console {label.split(' as ')[0]} (child of the shell)"))
+        d.sessions.append(Session(start=anchor.ts, end=None, operator=None, remote=None, source=anchor.source,
+                                  auth=f"{label} ({how}, {anchor.event_id})"))
     if shells:
         counts = {s: shells.count(s) for s in dict.fromkeys(shells)}
         d.settings["console_shells"] = ", ".join(f"{k} x{v}" for k, v in counts.items())
+
+
+def _mesh_tree(procs, helper, until) -> list:
+    """The helper's descendants started before the next shell: the shell, conhost, and what the operator typed."""
+    pids = {_pid(helper, "NewProcessId") or _pid(helper, "ProcessId")}
+    guids = {str(helper.data.get("ProcessGuid") or "")} - {""}
+    out = []
+    for p in procs:
+        if p.ts <= helper.ts or p.ts >= until:
+            continue
+        if p.event_id == 4688:
+            hit = _pid(p, "ProcessId") in pids
+        else:
+            hit = str(p.data.get("ParentProcessGuid") or "") in guids
+        if hit:
+            pids.add(_pid(p, "NewProcessId") if p.event_id == 4688 else _pid(p, "ProcessId"))
+            guids.add(str(p.data.get("ProcessGuid") or ""))
+            out.append(p)
+    return out
 
 
 # --------------------------------------------------------------------------- Action1

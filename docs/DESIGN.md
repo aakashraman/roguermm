@@ -274,6 +274,7 @@ example T1562.001 is now T1685, and T1070.001 is now T1685.005).
 | RR-P04 | Two or more RMM tools on one host, or two or more installed within 24 h | T1219.002 |
 | RR-P05 | Unattended access configured (AnyDesk `--set-password` or pwd hash, TeamViewer unattended, Splashtop team join) | T1133, T1098 |
 | RR-P06 | RMM re-install or persistence via scheduled task or Run key | T1053.005, T1547.001 |
+| RR-P07 | Inbound Windows Firewall allow rule for an RMM binary (MeshAgent -fullinstall adds one, lab round 11) | T1686.003 |
 
 ### Controller
 | ID | Hunt | ATT&CK |

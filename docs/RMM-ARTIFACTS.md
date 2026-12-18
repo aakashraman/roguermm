@@ -274,14 +274,15 @@ modified client can suppress events.
   * RustDesk ends its own helper with `cmd /c "taskkill /F /IM RuntimeBroker_rustdesk.exe"` (4688, parent RustDesk.exe).
   * A portable run first writes a full config and log set under the user's `%APPDATA%\RustDesk`.
 
-### MeshAgent / MeshCentral (V: MeshAgent source, MeshCentral docs, Microsoft 2026-09-24, Wazuh, CISA AA25-071A; shell task U)
+### MeshAgent / MeshCentral (Lab: agent build 2026-Feb-15, round 11, 2026-12-18; V: MeshAgent source, MeshCentral docs, Microsoft 2026-09-24, Wazuh, CISA AA25-071A)
 | Item | Location |
 |---|---|
 | Install | `C:\Program Files\Mesh Agent\MeshAgent.exe` (often renamed); installed with **`<agent>.exe -fullinstall`** (4688 / Sysmon 1), often from a staging folder (`C:\Users\Public\`, Temp). The PE Product / description ("MeshCentral ... Agent") is built into the file and survives renaming, but the server owner can change it (`agentfileinfo`) |
 | Service | "Mesh Agent" (renameable with `--meshServiceName`); 7045 display "Mesh Agent background service"; runs as LocalSystem |
 | Controller | `MeshAgent.msh` (plain text): **MeshServer=wss://host:443/agent.ashx**, MeshID, ServerID, MeshName (the device group in the operator's console); `MeshAgent.db` caches the same |
-| Registry | `HKLM\SOFTWARE\Open Source\<service name>`: **MeshServerUrl** (same server: second source if the .msh was changed), NodeId |
-| Shells | Each console terminal goes through a scheduled task: the agent creates **`\MeshUserTask`** (4698), starts it and deletes it (4699) about 35 ms later (TaskScheduler 106 / 141 without 4698 auditing). The task's **UserId** is S-1-5-18 for an **Admin Shell** (SYSTEM) or the user's SID for a **User Shell**. It runs a second agent with `-b64exec <base64>`, which connects back to the agent over a `taskRedirection-<n>` named pipe and starts cmd / powershell: the shell's parent is the agent |
+| Registry | `HKLM\SOFTWARE\Open Source\<service name>`: **MeshServerUrl** (same server: second source if the .msh was changed), NodeId, MeshId, MeshServerId, AgentHash, CommitDate (agent build). `Open Source\MeshAgent2`: KeyStore. The service ImagePath ends with **`--installedByUser="<SID>"`** (also `_InstalledBy`): the account that ran the installer |
+| Firewall | `-fullinstall` adds **"Mesh Agent WebRTC Traffic"**: inbound UDP allow for MeshAgent.exe on all profiles (RR-P07) |
+| Shells | Each console terminal goes through a scheduled task: the agent creates **`\MeshUserTask`** (4698), starts it and deletes it (4699) about 15 ms later. TaskScheduler logs 106 / 140 / 200 / 141 too, but 106's UserContext is the machine account that registered the task, not the shell's account. The 4698 **UserId** is S-1-5-18 for an **Admin Shell** (SYSTEM) or the user's SID for a **User Shell**. svchost runs `MeshAgent.exe -b64exec <base64>` (decodes to `require('win-dispatcher').connect('<n>')`), which starts conhost and **cmd.exe**; the operator's commands (whoami, hostname) are cmd.exe's children in 4688. Every 5 minutes the agent also runs `-b64exec` with `win-deskutils ... getSeconds`: the idle-time poll, not an operator |
 | Logs | `*.log` in the install directory |
 | Network | Outbound WebSocket 80 / 443 to the server the operator runs: nothing connects in |
 | Abuse | Storm-2570 renames binaries and services; installed alongside Tactical RMM; Medusa (CISA AA25-071A) |

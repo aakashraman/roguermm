@@ -285,11 +285,30 @@ def parse_system(path: str, ev: Evidence, rel: str) -> int:
     for mode in ("Minimal", "Network"):
         for sk in subkeys(hive, f"\\{cs}\\Control\\SafeBoot\\{mode}"):
             ev.safeboot.append((mode, sk.name, SourceRef(rel, f"{cs}\\Control\\SafeBoot\\{mode}\\{sk.name}")))
+    # Windows Firewall rules that name a program: an RMM installer that opens an inbound port for its agent (lab
+    # round 11: MeshAgent -fullinstall adds 'Mesh Agent WebRTC Traffic', inbound UDP, all profiles).
+    fw = f"{cs}\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules"
+    for name, raw in values(key(hive, "\\" + fw)).items():
+        rule = parse_firewall_rule(clean_reg_string(raw) or "")
+        if rule.get("app"):
+            ev.firewall_rules.append((rule, SourceRef(rel, f"{fw} [{name}]")))
     lsa = values(key(hive, f"\\{cs}\\Control\\Lsa"))
     for name in ("Authentication Packages", "Notification Packages", "Security Packages"):
         for pkg in _multi(ci_get(lsa, name)):
             ev.lsa_packages.append((pkg, SourceRef(rel, f"{cs}\\Control\\Lsa [{name}]")))
     return n
+
+
+def parse_firewall_rule(raw: str) -> dict:
+    """'v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|Profile=Public|App=C:\\x.exe|Name=...|' -> a dict with
+    lower-case keys; repeated keys (Profile, LPort) are joined with ','."""
+    out: dict = {}
+    for part in raw.split("|")[1:]:
+        k, sep, v = part.partition("=")
+        if sep and k:
+            k = k.lower()
+            out[k] = f"{out[k]},{v}" if k in out else v
+    return out
 
 
 def _multi(value) -> list[str]:

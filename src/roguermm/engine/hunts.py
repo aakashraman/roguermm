@@ -70,6 +70,33 @@ def _ev(h) -> tuple[str, SourceRef]:
     return (h.summary, h.source)
 
 
+_ENV_DIRS = {"%programfiles%": "c:\\program files", "%programfiles(x86)%": "c:\\program files (x86)",
+             "%systemroot%": "c:\\windows", "%windir%": "c:\\windows", "%systemdrive%": "c:",
+             "%programdata%": "c:\\programdata"}
+
+
+def _fw_app(app: str) -> str:
+    a = app.strip().strip('"').lower()
+    for var, real in _ENV_DIRS.items():
+        if a.startswith(var):
+            a = real + a[len(var):]
+    return (normalise_win_path(a) or "").lower()
+
+
+def _proto(p) -> str:
+    return {"6": "TCP", "17": "UDP", "1": "ICMP", "58": "ICMPv6", None: "any protocol"}.get(p, f"protocol {p}")
+
+
+def firewall_rules_for(ev: Evidence, inst: RmmInstance) -> list[tuple[dict, SourceRef]]:
+    """Active inbound Allow rules whose program is one of this instance's binaries (the rule's App equals a path
+    the instance was seen at)."""
+    exes = {(normalise_win_path(h.path) or "").lower() for h in inst.hits if h.path and h.path.lower().endswith(".exe")}
+    exes.discard("")
+    return [(r, src) for r, src in ev.firewall_rules
+            if r.get("dir", "").lower() == "in" and r.get("action", "").lower() == "allow"
+            and r.get("active", "true").lower() == "true" and _fw_app(r["app"]) in exes]
+
+
 def renamed(name: str, original: str) -> bool:
     """A binary whose name hides what it is. The vendor's own versioned download name still shows it
     (rustdesk-1.5.3-x86_64.exe for OriginalFileName rustdesk.exe, lab round 3): not a rename."""
@@ -217,6 +244,20 @@ def run_hunts(ev: Evidence, instances: list[RmmInstance], *, allowlist_given: bo
             out.append(Finding("RR-P06", f"{inst.name} is started by a scheduled task", "medium", "confirmed",
                                ["T1053.005", rt], f"Task {h.record.name} runs it"
                                + (" (task is hidden)" if h.record.hidden else "") + ".", h.ts, [inst.key], [_ev(h)]))
+        fw = firewall_rules_for(ev, inst)
+        if fw:
+            names = list(dict.fromkeys(r.get("name") or "?" for r, _ in fw))
+            protos = ", ".join(dict.fromkeys(_proto(r.get("protocol")) for r, _ in fw))
+            apps = ", ".join(dict.fromkeys(r["app"] for r, _ in fw))
+            out.append(Finding(
+                "RR-P07", f"{inst.name} has {len(fw)} inbound firewall rule(s): {', '.join(names)}", "medium",
+                "confirmed", ["T1686.003", rt],
+                f"Windows Firewall allows inbound {protos} to {apps}: the agent can be reached from outside, not "
+                "just call out. Installers add these themselves (MeshAgent -fullinstall, lab round 11).",
+                inst.first_seen, [inst.key],
+                [(f"rule {r.get('name') or '?'}: {r.get('dir')} {r.get('action')} {_proto(r.get('protocol'))}"
+                  f"{' port ' + r['lport'] if r.get('lport') else ''} {r.get('profile') or 'all profiles'} "
+                  f"{r['app']}", src) for r, src in fw]))
         # ------------------------------------------------------------ delivery
         dl = [h for h in inst.hits if h.path and any(m in h.path.lower() for m in DOWNLOAD_MARKERS)
               and h.path.lower().endswith((".exe", ".msi", ".scr"))]

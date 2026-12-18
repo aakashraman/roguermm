@@ -195,6 +195,7 @@ class Evidence:
     safeboot: list[tuple[str, str, SourceRef]] = field(default_factory=list)
     lsa_packages: list[tuple[str, SourceRef]] = field(default_factory=list)
     credential_providers: list[tuple[str, str, SourceRef]] = field(default_factory=list)
+    firewall_rules: list[tuple[dict, SourceRef]] = field(default_factory=list)   # rules naming a program (App=)
     prefetch: list[PrefetchEntry] = field(default_factory=list)
     tasks: list[TaskEntry] = field(default_factory=list)
     files: list[FileEntry] = field(default_factory=list)

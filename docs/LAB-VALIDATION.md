@@ -336,6 +336,16 @@ from the same formats (a script without `"builtin": "yes"`), not seen live.
   `-b64exec` helper's command line (built from a description, not seen yet).
 - `HKLM\SOFTWARE\Open Source\<service>` value names (MeshServerUrl, NodeId) and the agent's Product name in Amcache.
 
+**Answered (agent build 2026-Feb-15, 2026-12-18).** The `.msh` sits next to `MeshAgent.exe` with `MeshAgent.db`;
+the service is "Mesh Agent" (LocalSystem), and its ImagePath ends with `--installedByUser="<SID>"`.
+`Open Source\Mesh Agent` holds MeshServerUrl (same server as the .msh), NodeId, MeshId, MeshServerId, AgentHash and
+CommitDate. Amcache Product is `MeshCentral Agent`. `-fullinstall` prints its steps and adds an inbound UDP firewall
+rule "Mesh Agent WebRTC Traffic". Each shell: TaskScheduler 106 / 140 (UserContext = the machine account), then 4698
+about 0.2 ms later (UserId S-1-5-18 for the Admin Shell), svchost starting `MeshAgent.exe -b64exec` (win-dispatcher),
+200, 141, 4699 about 15 ms after 4698, then conhost and cmd.exe under the helper, and the typed commands under cmd.exe.
+The agent also runs a `-b64exec` idle-time poll every 5 minutes. Both shells in this run were SYSTEM: a real User
+Shell is still to be tested. Round 11b (renamed service) not done yet.
+
 ### Round 13: PDQ Deploy (free mode)
 
 Needs a second Windows VM as the console (never the host PC) and the target's local administrator account (a
@@ -421,7 +431,8 @@ Prefetch, Amcache and file metadata are stored in UTC by Windows and are not aff
 | 8 | NetSupport Manager | | | | |
 | 9 | LogMeIn | | | | |
 | 10 | SimpleHelp | | | | |
-| 11 / 11b | MeshAgent | | | | |
+| 11 | MeshAgent (build 2026-Feb-15) | 2026-12-18 | Server (.msh and registry), -fullinstall from C:\Users\Public, Admin Shells and their commands after fixes; User Shell and 11b not done | All but the User Shell's UserId (see round 11) | Both shells labelled "User Shell as <machine account>" (106 kept over 4698); shell commands not read (now the -b64exec helper's tree, RR-H02); installer account (--installedByUser) and registry IDs not read; agent's inbound firewall rule not reported (new RR-P07, also finds AnyDesk, TeamViewer, RustDesk and ZeroTier rules in rounds 0-4) |
+| 11b | MeshAgent renamed service | | | | |
 | 12 | Daisy chain | | | | |
 | 13 | PDQ Deploy | | | | |
 | EZ | PECmd / AmcacheParser | | | | |
